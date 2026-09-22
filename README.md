@@ -1,145 +1,147 @@
 # Repo Analyzer
 
-An AI coding agent skill for deep architectural analysis of open-source projects. Generates professional-grade architecture reports with design insights, trade-off analysis, and Mermaid diagrams.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Plugin](https://img.shields.io/badge/Plugin-Claude%20Code-blue)](https://claude.ai/claude-code)
 
-Compatible with [Claude Code](https://claude.ai/claude-code), [Codex](https://github.com/openai/codex), [OpenClaw](https://github.com/anthropics/openclaw), and any AI coding agent that supports the skills format.
+**Repo Analyzer** is an AI coding agent skill and plugin for deep, architectural analysis of open-source repositories. Rather than simply describing what code files contain, Repo Analyzer delivers senior-level architectural reports—uncovering *why* system components are designed the way they are, analyzing technical trade-offs, comparing against industry benchmarks, and visualizing system topology with Mermaid diagrams.
 
-**[中文文档](README.zh.md)**
+Compatible with [Claude Code](https://claude.ai/claude-code), [Antigravity](https://github.com/google-deepmind/antigravity), [OpenClaw](https://github.com/anthropics/openclaw), [OpenAI Codex](https://github.com/openai/codex), and any agent supporting standard skills / plugin interfaces.
 
-## Related Articles
+---
 
-- [一键生成专业级分析报告：迭代20多轮的深度架构分析Skill，我决定开源了](https://mp.weixin.qq.com/s/sOPHFaNS8pIkhB4F-FysTQ)
-- [Claude Code 源码深度架构分析](https://mp.weixin.qq.com/s/GjZ-tFBVwfJwK11F1lP5TQ)
+## 🚀 Quick Start
 
-## Quick Install
+### Installation
 
-**npx (Recommended)**
-
+#### Option 1: Skills CLI (Recommended)
 ```bash
-npx skills add yzddmr6/repo-analyzer
+npx skills add anjaneyulukampalla04-pixel/Repo-Analyzer
 ```
 
-**Plugin Marketplace**
-
-```
-/plugin marketplace add yzddmr6/repo-analyzer
+#### Option 2: Plugin Marketplace
+```bash
+/plugin marketplace add anjaneyulukampalla04-pixel/Repo-Analyzer
 /plugin install repo-analyzer@repo-analyzer
 ```
 
-**Manual (Git Clone)**
-
+#### Option 3: Manual Git Clone
 ```bash
 # macOS / Linux
-git clone https://github.com/yzddmr6/repo-analyzer.git ~/.claude/skills/repo-analyzer
+git clone https://github.com/anjaneyulukampalla04-pixel/Repo-Analyzer.git ~/.claude/skills/repo-analyzer
 
-# Windows
-git clone https://github.com/yzddmr6/repo-analyzer.git %USERPROFILE%\.claude\skills\repo-analyzer
+# Windows (PowerShell)
+git clone https://github.com/anjaneyulukampalla04-pixel/Repo-Analyzer.git $HOME\.claude\skills\repo-analyzer
 ```
 
-## Features
+---
 
-- **Architecture-level analysis** — Focuses on *why* things are designed the way they are, not just *what* the code does
-- **Adaptive report structure** — No fixed template; chapters are designed based on each project's unique characteristics
-- **Parallel subagent analysis** — Spawns multiple agents to analyze core modules concurrently for large codebases
-- **Competitive positioning** — Compares design philosophy and technical trade-offs against similar projects
-- **Mermaid diagrams** — Architecture overviews, data flows, and per-module sequence diagrams throughout the report
-- **Interactive workflow** — Asks targeted questions based on project traits before diving into analysis
+## ✨ Key Features
 
-## Usage
+- **Architecture-First Philosophy (Why > What):** Evaluates design decisions, trade-offs, and design patterns instead of generating code line counters or basic API docs.
+- **Adaptive Report Structure:** Dynamically formats chapters and analysis angles based on unique project characteristics rather than using a static template.
+- **Parallel Subagent Execution:** Automatically launches parallel subagents to analyze separate core modules concurrently in complex codebases.
+- **Multi-Level Depth Control:** Supports customizable coverage thresholds depending on review needs.
+- **Mermaid Diagram Integration:** Embedded architecture topology, dataflow, and interaction sequence diagrams.
+- **Competitive Positioning & Context:** Evaluates system architecture against market alternatives and industry best practices.
 
-Simply ask Claude Code to analyze a project:
+---
 
+## 🎯 Usage & Triggers
+
+Simply ask your AI coding agent to analyze a local directory or remote repository URL:
+
+```text
+Analyze project https://github.com/astral-sh/ruff
 ```
-分析项目 https://github.com/astral-sh/ruff
+```text
+Deep architectural analysis of ollama/ollama repository
+```
+```text
+Compare design architecture between Express and Fastify
 ```
 
+### Automatic Trigger Keywords
+The skill triggers automatically on prompts matching phrases like:
+- `Analyze project` / `Analyze repo` / `Architectural analysis` / `Source code analysis`
+- `分析项目` / `分析仓库` / `架构分析` / `源码分析`
+
+*Note: Reports follow the user's prompt language (defaulting to English or Chinese depending on query).*
+
+---
+
+## 🔍 Analysis Depth Levels
+
+Repo Analyzer scans effective lines of code (LOC) and prompts for a depth mode:
+
+| Mode | Core Module Coverage | Secondary Coverage | Ideal Use Case |
+| :--- | :---: | :---: | :--- |
+| **Quick** | $\ge 30\%$ | $\ge 10\%$ | Fast high-level system overview |
+| **Standard** *(Default)* | $\ge 60\%$ | $\ge 30\%$ | Comprehensive architectural review |
+| **Deep** | $\ge 90\%$ | $\ge 60\%$ | Exhaustive study of design & implementation decisions |
+
+---
+
+## 🛠️ How It Works
+
+```mermaid
+flowchart TD
+    A[1. Clone & Scan LOC] --> B[2. External & Doc Research]
+    B --> C[3. Adaptive Q&A]
+    C --> D[4. Dynamic Outline Design]
+    D --> E[5. Concurrent Subagent Analysis]
+    E --> F[6. Cross-Validation & Coverage Gate]
+    F --> G[7. Multi-Source Fusion]
+    G --> H[8. Final Report Output]
 ```
-分析一下 ollama/ollama 这个仓库的架构
-```
 
-```
-对比分析 express 和 fastify
-```
+1. **Clone & Scan:** Identifies module layout and counts effective LOC (filtering test files, generated locks, and configs).
+2. **External Research:** Queries external docs, architectural posts, and competitive benchmarks.
+3. **Adaptive Q&A:** Formulates target questions based on observed repository characteristics.
+4. **Dynamic Outline:** Customizes report schema based on prompt intent and project features.
+5. **Parallel Subagents:** Launches concurrent subagents to read and analyze individual core modules.
+6. **Cross-Validation:** Verifies cross-module references and checks total coverage threshold gates.
+7. **Multi-Source Fusion:** Synthesizes module analysis drafts into a single coherent narrative.
+8. **Final Report Output:** Generates a unified Markdown file complete with Mermaid diagrams.
 
-The skill also accepts `owner/repo` shorthand, full GitHub/GitLab/Gitee URLs, or local paths.
+---
 
-### Trigger Keywords
+## 📂 Output Structure
 
-The skill activates automatically when you mention:
+Reports are saved locally under your user home directory:
 
-`分析项目` `分析仓库` `分析 GitHub` `项目分析` `源码分析` `架构分析` `代码分析` `学习这个项目` `研究这个框架` `看看这个库怎么实现的` `对比两个项目` `项目评测` `框架评测`
-
-> **Note:** The skill outputs reports in Chinese by default. If you ask in another language, it follows your language.
-
-## Analysis Modes
-
-After scanning the codebase, the skill asks you to choose a depth level:
-
-| Mode | Core Module Coverage | Secondary Coverage | Best For |
-|------|---------------------|-------------------|----------|
-| **Quick** | >= 30% | >= 10% | Getting a high-level overview |
-| **Standard** (default) | >= 60% | >= 30% | Regular architecture analysis |
-| **Deep** | >= 90% | >= 60% | Studying every design decision |
-
-## How It Works
-
-1. **Clone & Scan** — Clones the repo (or uses a local path), counts effective lines of code by module
-2. **External Research** — Web searches for reviews, comparisons, and architecture discussions; crawls the official website
-3. **Adaptive Q&A** — Generates targeted questions based on project characteristics, not a fixed checklist
-4. **Dynamic Report Structure** — Designs chapter layout based on your answers and project traits
-5. **Parallel Deep Analysis** — Spawns subagents for each core module, analyzing them concurrently
-6. **Cross-Validation** — Verifies conclusions across modules, checks code read coverage
-7. **Multi-Source Fusion** — Merges research, module analyses, and insights into a cohesive narrative
-8. **Final Report** — Outputs a single Markdown file with Mermaid diagrams
-
-## Report Output
-
-The final report is saved as a single Markdown file at:
-
-```
+```text
 ~/repo-analyses/{project-name}-{date}/ANALYSIS_REPORT.md
 ```
 
-Every report includes (adapted per project):
+Each report contains:
+- **Problem Context & Domain Map:** Core problems solved and domain challenges.
+- **Competitive Positioning:** Design philosophy differences vs alternatives.
+- **System Architecture Overview:** Topology, entry points, and Mermaid diagrams.
+- **Deep Module Analysis:** In-depth trade-off evaluations and design rationale.
+- **Evaluation & Takeaways:** Strengths, potential bottlenecks, and key learnings.
 
-- **Problem Context** — What problem does this solve? Why do existing solutions fall short?
-- **Competitive Positioning** — Design philosophy differences vs. alternatives (not feature checklists)
-- **Project Overview** — Architecture at a glance
-- **Deep Module Analysis** — Why > What analysis with trade-offs and industry comparisons
-- **Evaluation & Takeaways** — Honest assessment of strengths, weaknesses, and lessons learned
-- **Architecture Diagrams** — Mermaid charts for system overview and per-module flows
+---
 
-## Optional Dependencies
+## 📁 Repository Map
 
-The skill works with Claude Code's built-in tools out of the box. For enhanced research capabilities, these MCP servers are optional:
-
-- [Tavily MCP](https://github.com/tavily-ai/tavily-mcp) — Website crawling via `tavily_crawl`
-- [Brave Search MCP](https://github.com/anthropics/anthropic-quickstarts/tree/main/brave-search-mcp) — Alternative web search provider
-
-## File Structure
-
-```
-repo-analyzer/
+```text
+Repo-Analyzer/
 ├── .claude-plugin/
-│   └── plugin.json                         # Plugin metadata
-├── package.json                            # Package manifest
+│   ├── marketplace.json                # Plugin marketplace configuration
+│   └── plugin.json                     # Plugin manifest & metadata
+├── package.json                        # Package definition
 ├── skills/
 │   └── repo-analyzer/
-│       ├── SKILL.md                        # Main skill definition
+│       ├── SKILL.md                    # Main skill definition & prompt workflow
 │       └── references/
-│           ├── analysis-guide.md           # Analysis philosophy & evaluation framework
-│           └── module-analysis-guide.md    # Module analysis guide & subagent templates
-├── README.md                               # English documentation
-├── README.zh.md                            # Chinese documentation
-└── LICENSE                                 # MIT License
+│           ├── analysis-guide.md       # Architecture philosophy & evaluation framework
+│           └── module-analysis-guide.md# Subagent templates & coverage standards
+├── README.md                           # Documentation
+└── LICENSE                             # MIT License
 ```
 
-## Contributing
+---
 
-Contributions are welcome! Feel free to open issues or submit pull requests.
+## 📜 License
 
-If you'd like to improve the analysis workflow, the core logic lives in `skills/repo-analyzer/SKILL.md`. The evaluation framework and subagent templates are in the `references/` directory.
-
-## License
-
-[MIT](LICENSE)
+Distributed under the [MIT License](LICENSE).
