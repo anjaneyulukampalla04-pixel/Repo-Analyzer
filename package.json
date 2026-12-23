@@ -2,7 +2,30 @@
   "name": "repo-analyzer",
   "version": "1.0.0",
   "type": "module",
-  "description": "AI coding agent skill for deep architectural analysis of open-source projects",
+  "description": "AI coding agent skill for deep architectural analysis and interactive architecture visualization of open-source projects",
+  "main": "src/index.js",
+  "bin": {
+    "repo-analyzer-run": "bin/repo-analyzer-run.js",
+    "repo-analyzer-viz": "bin/repo-analyzer-viz.js",
+    "repo-analyzer-assess": "bin/repo-analyzer-assess.js",
+    "repo-analyzer-verify": "bin/repo-analyzer-verify.js",
+    "repo-analyzer-dashboard": "bin/repo-analyzer-dashboard.js",
+    "repo-analyzer-chat": "bin/repo-analyzer-chat.js",
+    "repo-analyzer-rag": "bin/repo-analyzer-rag.js"
+  },
+  "scripts": {
+    "run": "node bin/repo-analyzer-run.js",
+    "viz": "node bin/repo-analyzer-viz.js",
+    "assess": "node bin/repo-analyzer-assess.js",
+    "verify": "node bin/repo-analyzer-verify.js",
+    "dashboard": "node bin/repo-analyzer-dashboard.js",
+    "chat": "node bin/repo-analyzer-chat.js",
+    "rag": "node bin/repo-analyzer-rag.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",

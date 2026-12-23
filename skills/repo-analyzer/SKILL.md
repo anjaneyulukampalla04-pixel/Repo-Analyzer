@@ -224,7 +224,12 @@ description: Use when the user mentions "分析项目"、"分析仓库"、"分�
 1. 交叉验证【待主 agent 验证】标注的跨模块结论
 2. 综合回答探索问题，识别跨模块设计模式
 3. 验证全局关联：每个模块的分析是否都连接到了项目整体设计哲学
-4. 写入 `drafts/07-cross-validation.md`
+4. 运行自动化证据溯源与交叉验证 CLI，校验文件路径、起止行号、代码匹配度、文件修改失效检测与冲突结论，并生成 `$WORK_DIR/CROSS_VALIDATION_REPORT.md` 与 `$WORK_DIR/evidence-traceability.json`：
+   ```bash
+   node <skill-root>/bin/repo-analyzer-verify.js <target-repo-dir> --graph "$WORK_DIR/architecture-graph.json" --quality "$WORK_DIR/quality-assessment.json" --out "$WORK_DIR"
+   ```
+   - 严禁静默删除证据不足或不确定的结论——保留原结论并标注 `Insufficient Evidence`、`Partially Validated`、`Stale / Source Modified` 或 `Contradicted`
+5. 写入 `drafts/07-cross-validation.md`
 
 ### 阶段 8: 多源融合与最终报告（主 agent）
 
@@ -245,6 +250,37 @@ description: Use when the user mentions "分析项目"、"分析仓库"、"分�
 | ... | 核心/次要 | ... | ... | ... | ...% | ✅/❌ |
 
 8. 汇总生成最终报告（不包含覆盖率章节）
+9. **交互式架构可视化生成（必选）**：在分析完成后，运行 Repo Analyzer 内置可视化 CLI 生成可交互架构图与多格式导出产物：
+   ```bash
+   node <skill-root>/bin/repo-analyzer-viz.js analyze <target-repo-dir> --out "$WORK_DIR"
+   ```
+   - 如已在阶段 5/6 整理了模块业务定位（`purpose`、`responsibilities`、`patterns`），可先写入 `$WORK_DIR/drafts/architecture-enrich.json` 并通过 `--enrich "$WORK_DIR/drafts/architecture-enrich.json"` 注入详情面板
+   - 将生成的 `$WORK_DIR/diagrams/architecture.mmd` 与 `$WORK_DIR/diagrams/dataflow.mmd` 融入 `ANALYSIS_REPORT.md`（保留完整 Mermaid 输出），同时保留 `$WORK_DIR/ARCHITECTURE_INTERACTIVE.html` 供开发者缩放、拖拽、搜索、排查循环依赖与导出 SVG/PNG/Mermaid
+10. **代码质量与风险评估（确定性扫描 + AI 上下文推理）**：运行内置评估引擎生成 `$WORK_DIR/QUALITY_AND_RISK_REPORT.md` 与 `$WORK_DIR/quality-assessment.json`：
+    ```bash
+    node <skill-root>/bin/repo-analyzer-assess.js <target-repo-dir> --out "$WORK_DIR"
+    ```
+    - 确定性扫描覆盖代码质量、架构风险、安全风险（密钥强制脱敏）、性能风险和可维护性，并区分**已确认问题（Confirmed Issue）**、**潜在风险（Potential Risk）**与**架构建议（Architectural Recommendation）**
+    - 若在阶段 6/7 提炼了上下文架构建议，可通过 `--ai-findings "$WORK_DIR/drafts/ai-findings.json"` 合并（仅允许客观推导的建议，禁止将主观 AI 评分伪装为客观指标）
+11. **专业交互式 HTML 报告仪表盘（必选）**：整合 `ANALYSIS_REPORT.md`、架构图谱、质量评估与证据溯源数据，生成 `$WORK_DIR/DASHBOARD_REPORT.html`：
+    ```bash
+    node <skill-root>/bin/repo-analyzer-dashboard.js "$WORK_DIR" --from-dir --out "$WORK_DIR"
+    ```
+12. **一体化编排与覆盖率/一致性审计（可选快捷入口）**：也可直接运行统一编排命令一次性生成全套产物、`RUN_SUMMARY.json` 与 `COVERAGE_AND_VALIDATION_REPORT.md`：
+    ```bash
+    node <skill-root>/bin/repo-analyzer-run.js <target-repo-dir> --depth standard --out "$WORK_DIR"
+    ```
+    - **覆盖率诚实原则**：若存在被跳过（`test-file` / `exceeds-max-file-size`）、不支持扩展名、忽略目录或读取失败的文件，严禁宣称"100% 完整仓库覆盖"
+    - **多 Agent 一致性原则**：多个 LLM agent 达成一致不构成独立证据，必须通过 `CROSS_VALIDATION_REPORT.md` 与确定性代码事实校验
+13. **交互式自然语言仓库问答（Conversational Assistant）**：报告生成后，开发者可通过 `DASHBOARD_REPORT.html` 内置聊天面板或 CLI 进行多轮追问（架构、依赖影响、数据流、定位代码、风险排查），所有引用均经源码校验并防提示注入：
+    ```bash
+    node <skill-root>/bin/repo-analyzer-chat.js <target-repo-dir> --ask "Where is order processing implemented?"
+    ```
+14. **RAG 代码检索与语义索引（SQLite 混合检索）**：支持代码结构感知分块（函数/类/方法/模块/文档/配置）、本地离线向量嵌入与混合检索（语义 + BM25 关键词 + 结构图谱），并自动过滤 `.env` 与密钥文件：
+    ```bash
+    node <skill-root>/bin/repo-analyzer-rag.js index <target-repo-dir> --storage "$WORK_DIR/.rag-index"
+    node <skill-root>/bin/repo-analyzer-rag.js search <repo-id> "authentication middleware" --storage "$WORK_DIR/.rag-index" --expand
+    ```
 
 ### 草稿文件清单
 
@@ -268,7 +304,13 @@ description: Use when the user mentions "分析项目"、"分析仓库"、"分�
 ## 输出要求
 
 1. 最终报告为单一 markdown 文件：`$WORK_DIR/ANALYSIS_REPORT.md`
-2. 大量使用 Mermaid 图表展示架构、流程、数据流
-3. 面向需要理解业务架构的开发者
-4. 亮点和问题的评价思维框架参考 [analysis-guide.md](references/analysis-guide.md)
-5. 分析哲学和深度标准参考 [analysis-guide.md](references/analysis-guide.md)
+2. 专业交互式 HTML 报告仪表盘：`$WORK_DIR/DASHBOARD_REPORT.html`（含仓库概览、健康指标图表、交互式架构图、模块浏览器、风险与证据浏览器、优先级建议及 HTML/MD/JSON/PDF 导出）
+3. 交互式架构可视化文件：`$WORK_DIR/ARCHITECTURE_INTERACTIVE.html`（支持缩放、拖拽、搜索、节点详情检查、依赖/循环高亮、导出 Mermaid/SVG/PNG/JSON）
+4. 工程质量与风险报告：`$WORK_DIR/QUALITY_AND_RISK_REPORT.md` 与 `$WORK_DIR/quality-assessment.json`（含透明的确定性指标公式、严重性分级与可执行修复建议）
+5. 证据溯源与交叉验证报告：`$WORK_DIR/CROSS_VALIDATION_REPORT.md` 与 `$WORK_DIR/evidence-traceability.json`（每项结论标注 `Direct` / `Corroborated` / `Inferred` / `Insufficient`、起止行号、符号与验证状态）
+6. 覆盖率与一致性验证报告：`$WORK_DIR/COVERAGE_AND_VALIDATION_REPORT.md` 与 `$WORK_DIR/RUN_SUMMARY.json`（含文件/模块覆盖率台账、任务重试/超时状态与多 Agent 一致性校验）
+7. 结构化图谱与静态导出：`$WORK_DIR/architecture-graph.json` 及 `$WORK_DIR/diagrams/`（`architecture.mmd`、`dataflow.mmd`、`architecture.svg`，以及在本地具备光栅化工具时生成的 `architecture.png`）
+8. 大量使用 Mermaid 图表展示架构、流程、数据流
+9. 面向需要理解业务架构的开发者
+10. 亮点和问题的评价思维框架参考 [analysis-guide.md](references/analysis-guide.md)
+11. 分析哲学和深度标准参考 [analysis-guide.md](references/analysis-guide.md)

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="1076" viewBox="0 0 820 1076" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<defs>
+  <marker id="arrow-confirmed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+  </marker>
+  <marker id="arrow-inferred" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+  </marker>
+  <marker id="arrow-cycle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626"/>
+  </marker>
+</defs>
+<rect width="820" height="1076" fill="#ffffff"/>
+<text x="24" y="30" font-size="16" font-weight="700" fill="#0f172a">multi-module-app — Architecture Diagram</text>
+<path d="M 410 122 C 410 218.3, 410 239.7, 410 336" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-confirmed)"/>
+<path d="M 656 938 C 656 968, 164 850, 164 880" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-confirmed)"/>
+<path d="M 656 938 C 656 968, 410 850, 410 880" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-confirmed)"/>
+<path d="M 410 258 C 410 354.3, 287 375.7, 287 472" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-confirmed)"/>
+<path d="M 410 394 C 410 429.1, 287 436.9, 287 472" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-confirmed)"/>
+<path d="M 533 802 C 533 832, 287 714, 287 744" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-confirmed)"/>
+<path d="M 287 530 C 287 626.3, 533 647.7, 533 744" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-confirmed)"/>
+<path d="M 287 530 C 287 565.1, 410 572.9, 410 608" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-confirmed)"/>
+<path d="M 287 530 C 287 560, 533 442, 533 472" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-confirmed)"/>
+<path d="M 533 530 C 533 687.5, 656 722.5, 656 880" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-confirmed)"/>
+<g data-node-id="src/app.js">
+  <rect x="305" y="64" width="210" height="58" rx="8" ry="8" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="317" y="88" font-size="12" font-weight="600" fill="#1e3a8a">src/app.js</text>
+  <text x="317" y="107" font-size="10" fill="#475569">entrypoint</text>
+</g>
+<g data-node-id="src/controllers/ordersController.js">
+  <rect x="305" y="336" width="210" height="58" rx="8" ry="8" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="317" y="360" font-size="12" font-weight="600" fill="#4c1d95">src/controllers/ordersCo...</text>
+  <text x="317" y="379" font-size="10" fill="#475569">controller</text>
+</g>
+<g data-node-id="src/components/Dashboard.jsx">
+  <rect x="305" y="200" width="210" height="58" rx="8" ry="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="317" y="224" font-size="12" font-weight="600" fill="#0c4a6e">src/components/Dashboard...</text>
+  <text x="317" y="243" font-size="10" fill="#475569">component</text>
+</g>
+<g data-node-id="src/services/orderService.js">
+  <rect x="182" y="472" width="210" height="58" rx="8" ry="8" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+  <text x="194" y="496" font-size="12" font-weight="600" fill="#14532d">src/services/orderServic...</text>
+  <text x="194" y="515" font-size="10" fill="#475569">service • coupled</text>
+</g>
+<g data-node-id="src/services/paymentService.js">
+  <rect x="428" y="472" width="210" height="58" rx="8" ry="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <text x="440" y="496" font-size="12" font-weight="600" fill="#14532d">src/services/paymentServ...</text>
+  <text x="440" y="515" font-size="10" fill="#475569">service</text>
+</g>
+<g data-node-id="src/models/orderModel.js">
+  <rect x="305" y="608" width="210" height="58" rx="8" ry="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+  <text x="317" y="632" font-size="12" font-weight="600" fill="#78350f">src/models/orderModel.js</text>
+  <text x="317" y="651" font-size="10" fill="#475569">model</text>
+</g>
+<g data-node-id="db:PostgreSQL">
+  <rect x="182" y="744" width="210" height="58" rx="8" ry="8" fill="#fce7f3" stroke="#be185d" stroke-width="1.5"/>
+  <text x="194" y="768" font-size="12" font-weight="600" fill="#831843">PostgreSQL</text>
+  <text x="194" y="787" font-size="10" fill="#475569">database</text>
+</g>
+<g data-node-id="src/db/postgresClient.js">
+  <rect x="428" y="744" width="210" height="58" rx="8" ry="8" fill="#fce7f3" stroke="#be185d" stroke-width="1.5"/>
+  <text x="440" y="768" font-size="12" font-weight="600" fill="#831843">src/db/postgresClient.js</text>
+  <text x="440" y="787" font-size="10" fill="#475569">database</text>
+</g>
+<g data-node-id="ext:External API (api.stripe.com)">
+  <rect x="59" y="880" width="210" height="58" rx="8" ry="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+  <text x="71" y="904" font-size="12" font-weight="600" fill="#0f172a">External API (api.stripe...</text>
+  <text x="71" y="923" font-size="10" fill="#475569">external</text>
+</g>
+<g data-node-id="ext:Stripe API">
+  <rect x="305" y="880" width="210" height="58" rx="8" ry="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+  <text x="317" y="904" font-size="12" font-weight="600" fill="#0f172a">Stripe API</text>
+  <text x="317" y="923" font-size="10" fill="#475569">external</text>
+</g>
+<g data-node-id="src/clients/stripeClient.js">
+  <rect x="551" y="880" width="210" height="58" rx="8" ry="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+  <text x="563" y="904" font-size="12" font-weight="600" fill="#0f172a">src/clients/stripeClient...</text>
+  <text x="563" y="923" font-size="10" fill="#475569">external</text>
+</g>
+<text x="24" y="1054" font-size="11" fill="#475569">Solid: confirmed dependency | Dashed: inferred dependency | Red: circular dependency candidate</text>
+</svg>

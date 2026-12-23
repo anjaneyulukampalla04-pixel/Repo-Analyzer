@@ -148,3 +148,26 @@
 - [ ] 协作关系清晰，共享状态已标注
 - [ ] 每个模块的分析都连接到了项目整体设计哲学
 - [ ] 检验：另一个 AI 只读分析（不看源码）能画出模块架构图
+
+## 可选：交互式架构图谱增强元数据
+
+在阶段 8 运行 `repo-analyzer-viz analyze` 时，可通过 `--enrich "$WORK_DIR/drafts/architecture-enrich.json"` 将 AI 提炼的模块业务语义注入交互式详情面板（仅补充真实代码存在的模块，不得虚构节点或边）：
+
+```json
+{
+  "modules": {
+    "src/services/orderService.js": {
+      "label": "Order Service",
+      "purpose": "Coordinates order validation, inventory reservation, and payment dispatch",
+      "responsibilities": ["Validate order payload", "Persist order state", "Invoke payment gateway"],
+      "patterns": ["Service Layer", "Repository Pattern"]
+    }
+  }
+}
+```
+
+## 结构化 Subagent 输出契约（自动化验证要求）
+
+并行模块分析输出可由 `validateAgentOutput` 与 `checkCrossAgentConsistency` 校验，必须包含以下字段：
+`agentId`、`moduleId`、`status`、`summary`、`responsibilities`、`technologies`、`dependencies`、`patterns`、`findings`、`evidence`、`coverage: { totalLines, readLines }`。
+多个 LLM agent 结论一致不视为独立证明，跨 agent 冲突或缺失模块引用会触发针对性源码核验请求。

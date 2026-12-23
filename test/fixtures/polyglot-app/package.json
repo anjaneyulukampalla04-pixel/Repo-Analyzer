@@ -1,0 +1,6 @@
+{
+  "name": "polyglot-app",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "node/api.js"
+}
