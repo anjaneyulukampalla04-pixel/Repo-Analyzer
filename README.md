@@ -22,6 +22,7 @@ Compatible with [Claude Code](https://claude.ai/claude-code), [Antigravity](http
 - [Key Features](#key-features)
 - [Architecture Diagrams](#architecture-diagrams)
 - [Installation & Deployment](#installation--deployment)
+- [GitHub Actions Integration](#github-actions-integration)
 - [Usage & Working Demo](#usage--working-demo)
 - [Analysis Depth & Quality Gates](#analysis-depth--quality-gates)
 - [Output & Workspace Structure](#output--workspace-structure)
@@ -268,6 +269,118 @@ Because Repo Analyzer is a zero-runtime-dependency prompt/skill plugin, deployme
    # Windows (PowerShell)
    Remove-Item -Recurse -Force "$HOME\.claude\skills\repo-analyzer"
    ```
+
+---
+
+## GitHub Actions Integration
+
+Repo Analyzer includes a reusable workflow, a composite action, and a working CI workflow at [`.github/workflows/repo-analyzer-ci.yml`](.github/workflows/repo-analyzer-ci.yml). The default analysis runs the existing local CLI; it does not need npm package installation, an AI API key, or write access to the repository.
+
+### Call the Reusable Workflow
+
+Add a workflow to the repository you want to analyze. Set the branch filters to match your default and release branches. The workflow can run on pushes, pull requests, manual dispatch, and a weekly schedule:
+
+```yaml
+name: Repository analysis
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-analysis-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    uses: anjaneyulukampalla04-pixel/Repo-Analyzer/.github/workflows/repo-analyzer-reusable.yml@master
+    with:
+      depth: standard
+      strategy: incremental
+      failure-mode: advisory
+      timeout-minutes: 30
+      retention-days: 14
+```
+
+For production use, replace `@master` with a reviewed, immutable Repo Analyzer commit SHA. The reusable workflow checks out your repository and the analyzer separately, runs on Node.js 22, restores incremental cache for trusted branches, and uploads its output as a workflow artifact.
+
+### Call the Composite Action
+
+For a workflow that needs its own job steps, check out the target repository and call the composite action directly:
+
+```yaml
+steps:
+  - uses: actions/checkout@v7
+    with:
+      persist-credentials: false
+  - uses: actions/setup-node@v7
+    with:
+      node-version: '22'
+  - uses: anjaneyulukampalla04-pixel/Repo-Analyzer/.github/actions/repo-analyzer@master
+    with:
+      depth: deep
+      strategy: targeted
+      targets: src/auth,src/api
+      failure-mode: advisory
+      retention-days: '14'
+```
+
+Use a reviewed commit SHA in place of `@master` for a pinned integration. Set a job-level `timeout-minutes` in the calling workflow so GitHub can stop a stalled run.
+
+### Modes and Configuration
+
+The supported depth values are `quick`, `standard`, and `deep`. Strategies are `full`, `incremental`, `targeted`, and `validation-only`. `targeted` requires comma-separated repository-relative file or module targets.
+
+Configuration precedence is **action/workflow input → `REPO_ANALYZER_*` environment variable → JSON config → built-in default**. A repository can add `.repo-analyzer.json`:
+
+```json
+{
+  "depth": "standard",
+  "strategy": "incremental",
+  "targets": "",
+  "concurrency": 4,
+  "maxRetries": 2,
+  "timeoutMs": 5000,
+  "failureMode": "advisory",
+  "includeTests": false
+}
+```
+
+To use another config path with the reusable workflow, pass `config-path: path/to/repo-analyzer.json`. Values are validated before the CLI starts. Concurrency is limited to 1–16 workers, retries to 0–5, and per-module timeout to 100–120000 milliseconds.
+
+### Failure Policy, Artifacts, and Summary
+
+- `failure-mode: advisory` records an analysis error in the job summary and allows the workflow job to continue. Use `blocking` when the analysis result should fail the job.
+- Reports upload even when analysis fails. The artifact contains generated Markdown reports, HTML dashboards, JSON data, and architecture diagrams. The workflow summary links to the Actions run where the artifact can be downloaded.
+- `retention-days` is passed to GitHub artifact upload and remains subject to the repository or organization retention policy.
+- The summary takes file and module counts, findings, and Critical-risk counts from generated JSON. It labels missing values as unavailable.
+- The workflow’s incremental cache is scoped by repository and ref. Fork pull requests do not restore or save that cache.
+
+The built-in `repo-analyzer-run` does not call an external LLM, so no API credentials are required. The Actions integration does not accept or forward API secrets. If you separately use an external provider through the chat or RAG features, keep those credentials out of fork pull request workflows and do not pass them through `secrets: inherit`.
+
+### Public Repositories and Fork Pull Requests
+
+The provided workflow uses the normal `pull_request` event, checks out the PR merge commit without persisting checkout credentials, and declares `contents: read`. It does not use `pull_request_target`, post comments, or request write permissions. GitHub withholds repository secrets and gives fork PR workflows a read-only token; first-time contributors may still need a maintainer to approve a run. See GitHub’s [fork workflow behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows) and [guidance for safely using `pull_request_target`](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+
+Repo Analyzer reads target files but does not run target-repository scripts. Optional linter execution is disabled. Treat reports and artifacts as source-derived data and set retention according to your repository’s privacy requirements.
+
+### Troubleshooting
+
+- **Invalid mode or target error:** Check the allowed values above; targeted analysis needs at least one target.
+- **No artifact appears:** Open the workflow run and inspect the upload step. If analysis failed before creating output, the upload step reports that no files were found.
+- **Node or SQLite errors:** Use Node.js 22 or newer; SQLite is provided by the Node runtime.
+- **Fork run is waiting for approval:** A maintainer may need to approve first-time contributor runs in repository Actions settings.
+- **Incremental run behaves like a full run:** A new branch without a matching cache starts from a fresh baseline. The analyzer will reuse the restored cache when its repository/config fingerprints match.
+- **Workflow exceeds its limit:** Increase `timeout-minutes` for the reusable workflow or lower depth/concurrency; the per-module timeout is separate.
 
 ---
 
@@ -694,7 +807,7 @@ External contributions are warmly welcomed! Whether you are fixing a typo, refin
 
 ### Good First Contributions
 
-- Add GitHub Actions CI workflow to run `npm test` on pull requests
+- Expand GitHub Actions CI coverage with additional end-to-end provider and artifact checks
 - Expand language parsers (Go/Java/Rust AST-level call graphs) and add `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and `.github/ISSUE_TEMPLATE/` templates
 - Contribute real terminal/report screenshots or demo GIFs under `docs/screenshots/`
 - Provide an English edition of `skills/repo-analyzer/SKILL.md` and reference guides (or improve bilingual trigger coverage)
@@ -719,13 +832,39 @@ External contributions are warmly welcomed! Whether you are fixing a typo, refin
 - [x] Incremental Repository Analysis & Intelligent Caching Engine (Git + SHA-256 change/rename detection, dependency-aware impact propagation, `full`/`incremental`/`targeted`/`validation-only` strategies, persistent SQLite cache & `analysis-history.json`)
 - [x] Evidence-Based Confidence Scoring & AI Reliability Engine (multi-dimension `Q/C/K/R` evidence confidence, hallucination checks, severity orthogonality, developer feedback re-verification & ECE/Brier calibration benchmark)
 - [x] Automated `node:test` suite with ground-truth fixtures covering visualization, quality/risk, traceability, dashboard, validation, benchmarking, conversational Q&A, RAG retrieval, repository comparison, incremental caching, and AI reliability
-- [ ] GitHub Actions CI workflow for automated PR testing
+- [x] GitHub Actions CI workflow for automated PR testing, manual runs, and scheduled analysis
+- [x] Phase 4 change-aware pull request review with evidence validation, optional AI context, guarded inline comments, and strict/advisory/manual policies
 - [ ] Dedicated `CONTRIBUTING.md` and GitHub issue/PR templates
 - [ ] Visual screenshots and recorded demo GIFs in `docs/screenshots/`
 - [ ] Full English translation of `SKILL.md` and `references/` guides
 - [ ] Sample generated reports showcasing `Quick`, `Standard`, `Deep`, and Comparison modes
 
 ---
+
+## Automated Pull Request Review (Phase 4)
+
+The [`repo-analyzer-pr-review.yml`](.github/workflows/repo-analyzer-pr-review.yml) workflow runs on PR open, update, reopen, review request, and manual dispatch. It fetches PR metadata, changed files, patches, and commits through the GitHub REST API, then runs the existing incremental repository analysis against the checked out PR head. The report includes affected modules when available, evidence-backed findings associated with changed files, verification status, and testing recommendations.
+
+### Setup
+
+1. Copy `.github/workflows/repo-analyzer-pr-review.yml` into the repository to analyze.
+2. Ensure Actions are enabled and allow the workflow’s default `GITHUB_TOKEN` permissions. The analyzer uses `contents: read` and `pull-requests: read` for analysis; a separate publishing job requests `pull-requests: write` only for same-repository pull requests.
+3. Open or update a pull request. To run manually, use **Actions → Repo-Analyzer PR Review → Run workflow**, enter the PR number, and select `advisory`, `strict`, or `manual`.
+4. Download the `repo-analyzer-pr-N` artifact for `PR_REVIEW_REPORT.md` and `pr-review.json`. The Markdown report also appears in the job summary.
+
+No provider secret is required for the static evidence-backed review path. To enable optional AI contextual review, set the repository variable `REPO_ANALYZER_LLM_PROVIDER` to `openai` or `anthropic` and configure the matching `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` Actions secret. AI comments are treated as potential risks and are published only after the existing source, changed-line, confidence, and hallucination checks pass. Fork PR workflows receive GitHub’s restricted token and do not receive repository secrets. Analysis does not install or execute the PR’s project dependencies or scripts. The workflow uses `pull_request`; it does not use `pull_request_target`.
+
+### Review modes and controls
+
+- `advisory` publishes a single `COMMENT` review for same-repository PRs when there are evidence-backed results. It does not approve, request changes, or merge.
+- `strict` adds a failing quality gate only for high or critical findings classified as confirmed and strongly supported by validated source evidence.
+- `manual` generates the report without posting a review.
+
+Inline comments are limited to added lines represented in the current GitHub diff. The publisher re-fetches the PR head and diff before writing, skips stale heads, caps inline comments, and uses a head-SHA/mode marker to avoid duplicate review submissions. Forks still receive the analysis artifact; inline comments are skipped because fork workflows do not have write access. GitHub’s changed-file API caps responses at 3,000 files, and files without a patch can appear in the report but cannot receive inline comments.
+
+The root `.repo-analyzer.json` accepts a `review` object (`mode`, `maxInlineComments`, `strictSeverities`, `minConfidence`, `depth`) for repository policy documentation/configuration. Workflow inputs select the run mode. Keep API keys in Actions secrets if an optional external provider is configured; never put credentials in this file.
+
+Run the local tests with `npm test`. Focused review unit tests are in [`test/pr-review.test.js`](test/pr-review.test.js); they cover diff locations, fork publishing restrictions, and live-line validation.
 
 ## License & Links
 

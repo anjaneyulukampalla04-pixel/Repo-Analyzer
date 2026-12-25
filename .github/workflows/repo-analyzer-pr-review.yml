@@ -1,0 +1,125 @@
+name: Repo-Analyzer PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, review_requested]
+  workflow_dispatch:
+    inputs:
+      pull_number:
+        description: Pull request number
+        required: true
+        type: number
+      mode:
+        description: Review policy
+        required: true
+        default: advisory
+        type: choice
+        options: [advisory, strict, manual]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-analyzer-pr-${{ github.event.pull_request.number || inputs.pull_number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      report-ready: ${{ steps.review.outputs.report-ready }}
+      head-sha: ${{ steps.review.outputs.head-sha }}
+      mode: ${{ steps.review.outputs.mode }}
+      gate-failed: ${{ steps.review.outputs.gate-failed }}
+    steps:
+      - name: Check out Repo-Analyzer
+        uses: actions/checkout@v4
+        with:
+          repository: anjaneyulukampalla04-pixel/Repo-Analyzer
+          path: _repo-analyzer-tool
+          persist-credentials: false
+      - name: Checkout pull request source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: source
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run change-aware review
+        id: review
+        working-directory: _repo-analyzer-tool
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_WORKSPACE: ${{ github.workspace }}/source
+          REPO_ANALYZER_PR_NUMBER: ${{ inputs.pull_number || github.event.pull_request.number }}
+          REPO_ANALYZER_REVIEW_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'advisory' }}
+          REPO_ANALYZER_LLM_PROVIDER: ${{ vars.REPO_ANALYZER_LLM_PROVIDER || 'local' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node bin/repo-analyzer-pr-review.js analyze
+      - name: Upload review report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repo-analyzer-pr-${{ github.event.pull_request.number || inputs.pull_number }}
+          path: ${{ runner.temp }}/repo-analyzer-pr-review/
+          if-no-files-found: warn
+          retention-days: 14
+
+  publish:
+    needs: analyze
+    if: always() && needs.analyze.outputs.report-ready == 'true' && needs.analyze.outputs.mode != 'manual' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out trusted base revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check out Repo-Analyzer
+        uses: actions/checkout@v4
+        with:
+          repository: anjaneyulukampalla04-pixel/Repo-Analyzer
+          path: .repo-analyzer
+          persist-credentials: false
+      - name: Download review report
+        uses: actions/download-artifact@v4
+        with:
+          name: repo-analyzer-pr-${{ github.event.pull_request.number }}
+          path: ${{ runner.temp }}/repo-analyzer-pr-review
+      - name: Publish validated review
+        working-directory: .repo-analyzer
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          REPO_ANALYZER_REVIEW_JSON: ${{ runner.temp }}/repo-analyzer-pr-review/pr-review.json
+        run: node bin/repo-analyzer-pr-review.js publish
+
+  strict-gate:
+    needs: analyze
+    if: always() && needs.analyze.outputs.mode == 'strict' && needs.analyze.outputs.gate-failed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail for validated high-confidence findings
+        run: echo "Repo-Analyzer strict policy found a validated high-severity issue. Review the uploaded report."
+

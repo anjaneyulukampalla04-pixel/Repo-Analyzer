@@ -1,0 +1,17 @@
+{
+  "depth": "standard",
+  "strategy": "incremental",
+  "targets": "",
+  "concurrency": 4,
+  "maxRetries": 2,
+  "timeoutMs": 5000,
+  "failureMode": "advisory",
+  "includeTests": false,
+  "review": {
+    "mode": "advisory",
+    "maxInlineComments": 8,
+    "strictSeverities": ["Critical", "High"],
+    "minConfidence": "Strongly Supported",
+    "depth": "standard"
+  }
+}

@@ -1,0 +1,50 @@
+name: Repo Analyzer CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      depth:
+        description: Analysis depth
+        type: choice
+        options: [quick, standard, deep]
+        default: standard
+      strategy:
+        description: Analysis strategy
+        type: choice
+        options: [full, incremental, targeted, validation-only]
+        default: incremental
+      targets:
+        description: Comma-separated target paths (required for targeted strategy)
+        type: string
+        required: false
+        default: ''
+      failure-mode:
+        description: Choose whether analysis errors fail this workflow
+        type: choice
+        options: [advisory, blocking]
+        default: advisory
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-analyzer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    uses: ./.github/workflows/repo-analyzer-reusable.yml
+    with:
+      depth: ${{ inputs.depth || '' }}
+      strategy: ${{ inputs.strategy || '' }}
+      targets: ${{ inputs.targets || '' }}
+      failure-mode: ${{ inputs.failure-mode || '' }}
+      timeout-minutes: 30
+      retention-days: 14

@@ -1,0 +1,95 @@
+name: Repo Analyzer
+description: Run the local, source-grounded Repo Analyzer and upload its reports.
+inputs:
+  depth:
+    description: Analysis depth (quick, standard, deep).
+    required: false
+    default: ''
+  strategy:
+    description: Analysis strategy (full, incremental, targeted, validation-only).
+    required: false
+    default: ''
+  targets:
+    description: Comma-separated repository-relative paths or modules for targeted analysis.
+    required: false
+    default: ''
+  config-path:
+    description: Repository-relative JSON configuration file.
+    required: false
+    default: ''
+  failure-mode:
+    description: advisory reports analysis errors without failing the job; blocking fails the job.
+    required: false
+    default: ''
+  output-dir:
+    description: Directory for reports. Defaults to $RUNNER_TEMP/repo-analyzer-output.
+    required: false
+    default: ''
+  timeout-ms:
+    description: Per-module timeout in milliseconds.
+    required: false
+    default: ''
+  concurrency:
+    description: Maximum analysis workers, from 1 to 16.
+    required: false
+    default: ''
+  max-retries:
+    description: Retry count per module task, from 0 to 5.
+    required: false
+    default: ''
+  include-tests:
+    description: Include test files in the analysis.
+    required: false
+    default: 'false'
+  repo-path:
+    description: Repository root to analyze. Defaults to $GITHUB_WORKSPACE.
+    required: false
+    default: ''
+  artifact-name:
+    description: Name for the uploaded report artifact.
+    required: false
+    default: repo-analyzer-reports
+  retention-days:
+    description: GitHub artifact retention in days; must fit repository policy.
+    required: false
+    default: '14'
+outputs:
+  status:
+    description: passed or failed, based on the analyzer execution result.
+    value: ${{ steps.analyze.outputs.status }}
+runs:
+  using: composite
+  steps:
+    - name: Run Repo Analyzer
+      id: analyze
+      shell: bash
+      continue-on-error: ${{ inputs.failure-mode == 'advisory' }}
+      env:
+        GITHUB_WORKSPACE: ${{ inputs.repo-path || github.workspace }}
+        RUNNER_TEMP: ${{ runner.temp }}
+        REPO_ANALYZER_INPUT_DEPTH: ${{ inputs.depth }}
+        REPO_ANALYZER_INPUT_STRATEGY: ${{ inputs.strategy }}
+        REPO_ANALYZER_INPUT_TARGETS: ${{ inputs.targets }}
+        REPO_ANALYZER_CONFIG_PATH: ${{ inputs.config-path }}
+        REPO_ANALYZER_INPUT_FAILURE_MODE: ${{ inputs.failure-mode }}
+        REPO_ANALYZER_OUTPUT_DIR: ${{ inputs.output-dir }}
+        REPO_ANALYZER_INPUT_TIMEOUT_MS: ${{ inputs.timeout-ms }}
+        REPO_ANALYZER_INPUT_CONCURRENCY: ${{ inputs.concurrency }}
+        REPO_ANALYZER_INPUT_MAX_RETRIES: ${{ inputs.max-retries }}
+        REPO_ANALYZER_INPUT_INCLUDE_TESTS: ${{ inputs.include-tests }}
+      run: node "$GITHUB_ACTION_PATH/../../../bin/repo-analyzer-action.js"
+    - name: Upload Repo Analyzer reports
+      id: upload
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.output-dir || format('{0}/repo-analyzer-output', runner.temp) }}
+        if-no-files-found: warn
+        retention-days: ${{ inputs.retention-days }}
+    - name: Add report artifact link to summary
+      if: always() && steps.upload.outputs.artifact-url != ''
+      shell: bash
+      env:
+        REPO_ANALYZER_ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+      run: printf -- '- **Report artifact:** [Download reports](%s)\n' "$REPO_ANALYZER_ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"

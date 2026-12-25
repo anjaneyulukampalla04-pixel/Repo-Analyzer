@@ -1,0 +1,129 @@
+name: Repo Analyzer (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      depth:
+        description: Analysis depth (quick, standard, deep).
+        type: string
+        required: false
+        default: ''
+      strategy:
+        description: Analysis strategy (full, incremental, targeted, validation-only).
+        type: string
+        required: false
+        default: ''
+      targets:
+        description: Comma-separated repository-relative paths or modules for targeted analysis.
+        type: string
+        required: false
+        default: ''
+      config-path:
+        description: Repository-relative JSON configuration file.
+        type: string
+        required: false
+        default: ''
+      failure-mode:
+        description: advisory or blocking.
+        type: string
+        required: false
+        default: ''
+      timeout-minutes:
+        description: Maximum job duration, from 1 to 360 minutes.
+        type: number
+        required: false
+        default: 30
+      timeout-ms:
+        description: Per-module timeout in milliseconds.
+        type: string
+        required: false
+        default: ''
+      concurrency:
+        description: Maximum analysis workers, from 1 to 16.
+        type: string
+        required: false
+        default: ''
+      max-retries:
+        description: Retry count per module task, from 0 to 5.
+        type: string
+        required: false
+        default: ''
+      include-tests:
+        description: Include test files in the analysis.
+        type: boolean
+        required: false
+        default: false
+      analyzer-ref:
+        description: Repo Analyzer ref to checkout when the reusable workflow is called externally.
+        type: string
+        required: false
+        default: master
+      artifact-name:
+        description: Name for the uploaded report artifact.
+        type: string
+        required: false
+        default: repo-analyzer-reports
+      retention-days:
+        description: Artifact retention days, subject to repository policy.
+        type: number
+        required: false
+        default: 14
+    outputs:
+      status:
+        description: passed or failed, based on the analyzer execution result.
+        value: ${{ jobs.analyze.outputs.status }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze repository
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    outputs:
+      status: ${{ steps.repo-analyzer.outputs.status }}
+    steps:
+      - name: Checkout repository under analysis
+        uses: actions/checkout@v7
+        with:
+          path: target-repository
+          persist-credentials: false
+      - name: Checkout Repo Analyzer
+        uses: actions/checkout@v7
+        with:
+          repository: anjaneyulukampalla04-pixel/Repo-Analyzer
+          ref: ${{ inputs.analyzer-ref }}
+          path: .repo-analyzer
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Restore incremental analysis cache
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/repo-analyzer-cache
+          key: repo-analyzer-${{ github.repository }}-${{ github.ref }}-${{ github.sha }}-${{ hashFiles('target-repository/.repo-analyzer.json') }}
+          restore-keys: |
+            repo-analyzer-${{ github.repository }}-${{ github.ref }}-
+            repo-analyzer-${{ github.repository }}-refs/heads/${{ github.event.repository.default_branch }}-
+      - name: Run Repo Analyzer
+        id: repo-analyzer
+        uses: ./.repo-analyzer/.github/actions/repo-analyzer
+        with:
+          depth: ${{ inputs.depth }}
+          strategy: ${{ inputs.strategy }}
+          targets: ${{ inputs.targets }}
+          config-path: ${{ inputs.config-path }}
+          failure-mode: ${{ inputs.failure-mode }}
+          timeout-ms: ${{ inputs.timeout-ms }}
+          concurrency: ${{ inputs.concurrency }}
+          max-retries: ${{ inputs.max-retries }}
+          include-tests: ${{ inputs.include-tests }}
+          repo-path: ${{ github.workspace }}/target-repository
+          artifact-name: ${{ inputs.artifact-name }}
+          retention-days: ${{ inputs.retention-days }}
