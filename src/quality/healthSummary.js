@@ -86,6 +86,7 @@ export function buildQualityAssessmentReport({
     graph,
     findings: sorted,
     repoMeta,
+    files,
   });
 
   const categoryHealth = computeCategoryHealth(findings);
@@ -124,6 +125,7 @@ export function buildQualityAssessmentReport({
         maintainability: maintainability.stats,
       },
       evidenceSummary: traceability.summary,
+      reliabilityOverview: traceability.reliabilityOverview,
       externalTools: externalTools.toolReports,
     },
     traceability,
@@ -188,10 +190,15 @@ export function renderQualityMarkdownReport(report) {
     }
 
     for (const f of group) {
+      const ca = f.confidenceAssessment;
+      const confScoreLabel =
+        ca?.confidenceScore !== null && ca?.confidenceScore !== undefined
+          ? `${ca.confidenceCategory} (${ca.confidenceScore})`
+          : ca?.confidenceCategory || f.confidence;
       lines.push(
         `### [${f.id}] ${f.title}`,
-        `- **Category:** ${f.category} | **Severity:** ${f.severity} | **Confidence:** ${f.confidence} | **Source:** ${f.source}`,
-        `- **Evidence Type:** ${f.evidenceType || 'Insufficient'} | **Strength:** ${f.evidenceStrength || 'None'} | **Verification:** ${f.verificationStatus || 'Unverified'}`,
+        `- **Category:** ${f.category} | **Severity:** ${f.severity} | **Evidence Confidence:** ${confScoreLabel} | **Source:** ${f.source}`,
+        `- **Evidence Type:** ${f.evidenceType || 'Insufficient'} | **Strength:** ${f.evidenceStrength || 'None'} | **Verification:** ${ca?.verificationStatus || f.verificationStatus || 'Unverified'}`,
         `- **Affected Files:** ${f.affectedFiles.length ? f.affectedFiles.map((p) => `\`${p}\``).join(', ') : 'Repository-wide'}`,
         `- **Description:** ${f.description}`,
         `- **Why It Matters:** ${f.whyItMatters}`,

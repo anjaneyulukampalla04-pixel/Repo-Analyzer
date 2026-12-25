@@ -99,8 +99,19 @@ function renderSeverityDistributionChart(health) {
  * @returns {string}
  */
 export function renderDashboardHtml(vm) {
-  const { overview, health, scoringMethodology, architecture, modules, findings, traceability, recommendations, executiveSummary } =
-    vm;
+  const {
+    overview,
+    health,
+    scoringMethodology,
+    reliabilityOverview,
+    confidenceMethodology,
+    architecture,
+    modules,
+    findings,
+    traceability,
+    recommendations,
+    executiveSummary,
+  } = vm;
 
   const { positions, width: canvasW, height: canvasH } = computeLayeredLayout(architecture.nodes || []);
   const posMap = {};
@@ -109,6 +120,8 @@ export function renderDashboardHtml(vm) {
   const clientPayload = {
     overview,
     health,
+    reliabilityOverview: reliabilityOverview || traceability?.reliabilityOverview || null,
+    confidenceMethodology: confidenceMethodology || traceability?.confidenceMethodology || null,
     architecture: {
       nodes: architecture.nodes,
       edges: architecture.edges,
@@ -164,7 +177,7 @@ export function renderDashboardHtml(vm) {
         <a href="#architecture">Architecture Graph <span>C</span></a>
         <a href="#modules">Module Explorer <span>${modules.length}</span></a>
         <a href="#risks">Quality &amp; Risks <span>${findings.length}</span></a>
-        <a href="#evidence">Evidence Explorer <span>${traceability?.summary?.totalFindings ?? findings.length}</span></a>
+        <a href="#evidence">Evidence &amp; Reliability <span>${traceability?.summary?.totalFindings ?? findings.length}</span></a>
         <a href="#recommendations">Recommendations <span>G</span></a>
         <a href="#summary">Analysis Summary <span>H</span></a>
         <a href="#assistant">Repository Assistant <span>AI</span></a>
@@ -345,6 +358,7 @@ export function renderDashboardHtml(vm) {
               <tr>
                 <th data-risk-sort="id">ID</th>
                 <th data-risk-sort="severity">Severity</th>
+                <th data-risk-sort="confidence">Evidence Confidence</th>
                 <th data-risk-sort="category">Category</th>
                 <th data-risk-sort="title">Finding</th>
                 <th>Classification</th>
@@ -355,12 +369,39 @@ export function renderDashboardHtml(vm) {
         </div>
       </section>
 
-      <!-- F. Evidence Explorer -->
+      <!-- F. Evidence Explorer & Repository Reliability Overview -->
       <section id="evidence">
         <div class="section-header">
-          <h2>F. Evidence Explorer</h2>
-          <span class="section-sub">Traceable findings mapped to exact repository files, line ranges, and verification statuses</span>
+          <h2>F. Evidence Explorer &amp; AI Reliability Overview</h2>
+          <span class="section-sub">Traceable findings mapped to exact repository files, confidence dimensions, verification statuses, and developer feedback</span>
         </div>
+        ${
+          reliabilityOverview || traceability?.reliabilityOverview
+            ? (() => {
+                const ro = reliabilityOverview || traceability.reliabilityOverview;
+                const ratioTxt =
+                  ro.verifiedSupportRatio !== null ? `${Math.round(ro.verifiedSupportRatio * 100)}%` : 'N/A (0 findings)';
+                return `<div class="card" id="reliabilityOverviewCard" style="margin-bottom:14px;">
+                  <h3>Repository-Level AI Reliability Overview</h3>
+                  <div class="grid-4" style="margin-top:8px;">
+                    <div class="stat"><div class="kpi-label">Verified (Direct + Corrob.)</div><strong>${ro.verifiedFindings} / ${ro.totalFindings}</strong></div>
+                    <div class="stat"><div class="kpi-label">Partially Verified</div><strong>${ro.partiallyVerifiedFindings}</strong></div>
+                    <div class="stat"><div class="kpi-label">Inferred Observations</div><strong>${ro.inferredFindings}</strong></div>
+                    <div class="stat"><div class="kpi-label">Unverified / Contradicted</div><strong>${ro.unverifiedFindings} / ${ro.contradictedFindings}</strong></div>
+                  </div>
+                  <p class="section-sub" style="margin-top:10px;">
+                    <strong>Verified Support Ratio:</strong> ${ratioTxt} •
+                    <strong>Hallucination Flags:</strong> ${ro.hallucinationFlagsCount} •
+                    <strong>Validation Failures:</strong> ${ro.validationFailures}
+                  </p>
+                  <p class="section-sub" style="margin-top:4px;font-size:11.5px;">
+                    <strong>Methodology:</strong> <code>${escapeHtml(ro.methodology?.verifiedSupportRatioFormula || '')}</code> —
+                    ${escapeHtml((ro.methodology?.limitations || [])[0] || '')}
+                  </p>
+                </div>`;
+              })()
+            : ''
+        }
         <div id="evidenceList"></div>
       </section>
 
@@ -632,15 +673,22 @@ export function renderDashboardHtml(vm) {
           return riskSort.asc ? String(a[riskSort.key]).localeCompare(String(b[riskSort.key])) : String(b[riskSort.key]).localeCompare(String(a[riskSort.key]));
         });
 
-        riskTbody.innerHTML = filtered.length ? filtered.map(f =>
-          '<tr><td><code>' + esc(f.id) + '</code></td>'
-          + '<td><span class="badge sev-' + esc(f.severity) + '">' + esc(f.severity) + '</span></td>'
-          + '<td>' + esc(f.category) + '</td>'
-          + '<td>' + esc(f.title) + '</td>'
-          + '<td><span class="badge">' + esc(f.classification) + '</span></td></tr>'
-        ).join('') : '<tr><td colspan="5" class="section-sub">No findings match the current filter criteria.</td></tr>';
+        riskTbody.innerHTML = filtered.length ? filtered.map(f => {
+          const ca = f.confidenceAssessment;
+          const confCat = ca?.confidenceCategory || f.confidence || 'Medium';
+          const confNum = (ca && typeof ca.confidenceScore === 'number') ? ' (' + ca.confidenceScore + ')' : (ca && ca.confidenceScore === null ? ' (Suppressed)' : '');
+          return '<tr><td><code>' + esc(f.id) + '</code></td>'
+            + '<td><span class="badge sev-' + esc(f.severity) + '">' + esc(f.severity) + '</span></td>'
+            + '<td><span class="badge" title="Evidence support is independent of issue severity">' + esc(confCat + confNum) + '</span></td>'
+            + '<td>' + esc(f.category) + '</td>'
+            + '<td>' + esc(f.title) + '</td>'
+            + '<td><span class="badge">' + esc(f.classification) + '</span></td></tr>';
+        }).join('') : '<tr><td colspan="6" class="section-sub">No findings match the current filter criteria.</td></tr>';
 
         evList.innerHTML = filtered.length ? filtered.map(f => {
+          const ca = f.confidenceAssessment || null;
+          const dims = ca?.dimensions || null;
+          const scoreStr = ca && typeof ca.confidenceScore === 'number' ? String(ca.confidenceScore) : 'Suppressed (Insufficient Evidence)';
           const refs = (f.evidence || []).map(ev => {
             const span = ev.endLine && ev.endLine !== ev.startLine ? 'lines ' + ev.startLine + '-' + ev.endLine : 'line ' + (ev.startLine || ev.line || 1);
             const link = ev.sourceLink && /^https?:\\/\\//.test(ev.sourceLink)
@@ -649,15 +697,42 @@ export function renderDashboardHtml(vm) {
             return '<li><code>' + esc(ev.file) + '</code> — ' + span + (ev.symbol ? ' [' + esc(ev.symbol) + ']' : '') + link + '</li>';
           }).join('');
           return '<details class="card-expand"><summary><span><code>' + esc(f.id) + '</code> ' + esc(f.title) + '</span>'
-            + '<span><span class="badge ev-' + esc(f.evidenceType || 'Direct') + '">' + esc(f.evidenceType || 'Direct') + '</span> '
-            + '<span class="badge">' + esc(f.verificationStatus || 'Validated') + '</span></span></summary>'
+            + '<span><span class="badge sev-' + esc(f.severity) + '">' + esc(f.severity) + '</span> '
+            + '<span class="badge ev-' + esc(f.evidenceType || 'Direct') + '">' + esc(ca?.confidenceCategory || f.evidenceType || 'Direct') + '</span> '
+            + '<span class="badge">' + esc(ca?.verificationStatus || f.verificationStatus || 'Validated') + '</span></span></summary>'
             + '<div class="expand-body">'
             + '<p><strong>Description:</strong> ' + esc(f.description) + '</p>'
+            + '<p><strong>Confidence Assessment:</strong> Score = <code>' + esc(scoreStr) + '</code> • Category = <strong>' + esc(ca?.confidenceCategory || 'N/A') + '</strong> • Evidence Quality = <strong>' + esc(ca?.evidenceQuality || f.evidenceStrength || 'N/A') + '</strong>'
+            + (dims ? ' <span class="section-sub">(Q=' + dims.evidenceQuality + ', C=' + dims.evidenceCoverage + ', K=' + dims.evidenceConsistency + (dims.retrievalQuality !== null ? ', R=' + dims.retrievalQuality : '') + ')</span>' : '')
+            + '</p>'
+            + (ca?.supportingObservations?.length ? '<p><strong>Supporting Observations:</strong> ' + esc(ca.supportingObservations.join('; ')) + '</p>' : '')
+            + (ca?.contradictoryObservations?.length ? '<p><strong>Contradictions / Hallucination Flags:</strong> ' + esc(ca.contradictoryObservations.join('; ')) + '</p>' : '')
+            + (ca?.missingInformation?.length ? '<p><strong>Missing Information:</strong> ' + esc(ca.missingInformation.join('; ')) + '</p>' : '')
             + '<p><strong>Recommended Fix:</strong> ' + esc(f.recommendedSolution) + '</p>'
             + '<p><strong>Affected Files:</strong> ' + ((f.affectedFiles || []).map(p => '<code>' + esc(p) + '</code>').join(', ') || 'Repository-wide') + '</p>'
             + (refs ? '<p><strong>Source References:</strong></p><ul style="margin:4px 0 0 18px;">' + refs + '</ul>' : '')
+            + '<div class="feedback-bar" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;" data-fb-finding="' + esc(f.id) + '">'
+            + '<span style="font-size:11.5px;color:var(--text-muted);">Developer Feedback (requires re-verification):</span>'
+            + '<button type="button" data-fb-action="correct">Mark Correct</button>'
+            + '<button type="button" data-fb-action="incorrect">Mark Incorrect</button>'
+            + '<button type="button" data-fb-action="insufficient_evidence">Insufficient Evidence</button>'
+            + '<button type="button" data-fb-action="reverify_requested">Request Re-Verify</button>'
+            + '<span class="fb-status" style="font-size:11.5px;color:var(--accent);"></span>'
+            + '</div>'
             + '</div></details>';
         }).join('') : '<div class="card"><p class="section-sub">No findings to trace.</p></div>';
+
+        evList.querySelectorAll('.feedback-bar button').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const bar = btn.closest('.feedback-bar');
+            const fid = bar.getAttribute('data-fb-finding');
+            const verdict = btn.getAttribute('data-fb-action');
+            const note = bar.querySelector('.fb-status');
+            if (note) note.textContent = 'Recorded unverified feedback ("' + verdict + '") — pending source re-verification.';
+            window.__repoAnalyzerFeedback = window.__repoAnalyzerFeedback || [];
+            window.__repoAnalyzerFeedback.push({ findingId: fid, verdict, treatedAsGroundTruth: false, submittedAt: new Date().toISOString() });
+          });
+        });
       }
 
       document.getElementById('riskSearch').addEventListener('input', renderRisksAndEvidence);
@@ -820,8 +895,12 @@ export function renderDashboardHtml(vm) {
         div.className = 'chat-msg ' + role;
         const head = document.createElement('div');
         head.className = 'chat-msg-head';
+        const ca = meta?.confidenceAssessment;
+        const confBadge = ca
+          ? ' • ' + esc(ca.confidenceCategory) + (typeof ca.confidenceScore === 'number' ? ' (' + ca.confidenceScore + ')' : '')
+          : '';
         head.innerHTML = '<strong>' + (role === 'user' ? 'Developer' : 'Assistant') + '</strong>'
-          + (meta?.verificationStatus ? '<span><span class="badge">' + esc(meta.evidenceType || '') + ' • ' + esc(meta.verificationStatus) + '</span></span>' : '');
+          + (meta?.verificationStatus ? '<span><span class="badge">' + esc(meta.evidenceType || '') + ' • ' + esc(meta.verificationStatus) + confBadge + '</span></span>' : '');
         div.appendChild(head);
 
         const body = document.createElement('div');

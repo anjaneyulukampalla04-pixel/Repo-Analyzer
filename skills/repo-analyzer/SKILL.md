@@ -307,7 +307,7 @@ description: Use when the user mentions "分析项目"、"分析仓库"、"分�
 2. 专业交互式 HTML 报告仪表盘：`$WORK_DIR/DASHBOARD_REPORT.html`（含仓库概览、健康指标图表、交互式架构图、模块浏览器、风险与证据浏览器、优先级建议及 HTML/MD/JSON/PDF 导出）
 3. 交互式架构可视化文件：`$WORK_DIR/ARCHITECTURE_INTERACTIVE.html`（支持缩放、拖拽、搜索、节点详情检查、依赖/循环高亮、导出 Mermaid/SVG/PNG/JSON）
 4. 工程质量与风险报告：`$WORK_DIR/QUALITY_AND_RISK_REPORT.md` 与 `$WORK_DIR/quality-assessment.json`（含透明的确定性指标公式、严重性分级与可执行修复建议）
-5. 证据溯源与交叉验证报告：`$WORK_DIR/CROSS_VALIDATION_REPORT.md` 与 `$WORK_DIR/evidence-traceability.json`（每项结论标注 `Direct` / `Corroborated` / `Inferred` / `Insufficient`、起止行号、符号与验证状态）
+5. 证据溯源、置信度评估与交叉验证报告：`$WORK_DIR/CROSS_VALIDATION_REPORT.md` 与 `$WORK_DIR/evidence-traceability.json`（每项结论标注 `Direct`/`Corroborated`/`Inferred`/`Insufficient`、多维证据置信度与独立性分类、AI 幻觉校验、起止行号、符号、验证状态及仓库级可靠性总览，严格与风险严重性解耦）
 6. 覆盖率与一致性验证报告：`$WORK_DIR/COVERAGE_AND_VALIDATION_REPORT.md` 与 `$WORK_DIR/RUN_SUMMARY.json`（含文件/模块覆盖率台账、任务重试/超时状态与多 Agent 一致性校验）
 7. 增量分析与缓存报告：`$WORK_DIR/INCREMENTAL_ANALYSIS_REPORT.md` 与 `$WORK_DIR/analysis-history.json`（含 Git/SHA-256 变更检测、依赖影响传播、缓存命中率与避免的 Worker/Embedding 开销统计）
 7. 结构化图谱与静态导出：`$WORK_DIR/architecture-graph.json` 及 `$WORK_DIR/diagrams/`（`architecture.mmd`、`dataflow.mmd`、`architecture.svg`，以及在本地具备光栅化工具时生成的 `architecture.png`）

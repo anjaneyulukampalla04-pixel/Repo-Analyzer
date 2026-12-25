@@ -70,6 +70,16 @@ import {
   IncrementalCacheStore,
 } from './incremental/cacheStore.js';
 import {
+  CONFIDENCE_CATEGORIES,
+  RELIABILITY_VERIFICATION_STATUSES,
+  CONFIDENCE_METHODOLOGY,
+  evaluateFindingConfidence,
+} from './reliability/confidenceScorer.js';
+import { detectHallucinations } from './reliability/hallucinationDetector.js';
+import { buildRepositoryReliabilityOverview } from './reliability/overview.js';
+import { FEEDBACK_VERDICTS, DeveloperFeedbackStore } from './reliability/feedbackStore.js';
+import { evaluateConfidenceBenchmark } from './reliability/benchmark.js';
+import {
   MANIFEST_FILES,
   CONFIG_FILES,
   computeConfigAndManifestFingerprint,
@@ -908,4 +918,13 @@ export {
   ANALYSIS_STRATEGIES,
   renderIncrementalAnalysisMarkdown,
   runIncrementalAnalysis,
+  CONFIDENCE_CATEGORIES,
+  RELIABILITY_VERIFICATION_STATUSES,
+  CONFIDENCE_METHODOLOGY,
+  evaluateFindingConfidence,
+  detectHallucinations,
+  buildRepositoryReliabilityOverview,
+  FEEDBACK_VERDICTS,
+  DeveloperFeedbackStore,
+  evaluateConfidenceBenchmark,
 };

@@ -247,6 +247,9 @@ export function buildDashboardViewModel(input = {}) {
 
   const health = qualityReport?.healthOverview || null;
   const scoringMethodology = qualityReport?.scoringMethodology || null;
+  const reliabilityOverview =
+    traceability?.reliabilityOverview || qualityReport?.healthOverview?.reliabilityOverview || null;
+  const confidenceMethodology = traceability?.confidenceMethodology || null;
 
   const assistantSnippets = Array.isArray(input.files)
     ? input.files.slice(0, 60).map((f) => ({
@@ -264,6 +267,8 @@ export function buildDashboardViewModel(input = {}) {
     overview,
     health,
     scoringMethodology,
+    reliabilityOverview,
+    confidenceMethodology,
     architecture: {
       nodes,
       edges,

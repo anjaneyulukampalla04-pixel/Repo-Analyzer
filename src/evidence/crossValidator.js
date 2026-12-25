@@ -1,4 +1,7 @@
 import { validateEvidenceItem, validateFinding } from './validator.js';
+import { evaluateFindingConfidence, CONFIDENCE_METHODOLOGY } from '../reliability/confidenceScorer.js';
+import { detectHallucinations } from '../reliability/hallucinationDetector.js';
+import { buildRepositoryReliabilityOverview } from '../reliability/overview.js';
 
 /**
  * Detect contradictory claims across deterministic repository facts and findings.
@@ -106,9 +109,40 @@ export function crossValidateRepository(input) {
       hasContradiction: contradictedIndices.has(i),
     });
 
-    validatedFindings.push(res.finding);
+    const itemContradictions = contradictions.filter(
+      (c) =>
+        c.findingId === res.finding.id ||
+        (Array.isArray(c.findingIds) && c.findingIds.includes(res.finding.id))
+    );
+    const hall = detectHallucinations({
+      finding: res.finding,
+      evidenceResults: res.results,
+      rootDir,
+      graph,
+      packageJson: input.packageJson || null,
+      files: input.files || null,
+    });
+    const confidenceAssessment = evaluateFindingConfidence({
+      finding: res.finding,
+      validationResults: res.results,
+      hallucinationReport: hall,
+      hasContradiction: contradictedIndices.has(i),
+      contradictions: itemContradictions,
+      repoCoverageRatio: input.repoCoverageRatio ?? 1,
+      ragDiagnostics: input.ragDiagnostics || null,
+    });
 
-    if (res.finding.evidenceType === 'Insufficient' || res.finding.verificationStatus === 'Insufficient Evidence') {
+    const enrichedFinding = {
+      ...res.finding,
+      confidenceScore: confidenceAssessment.confidenceScore,
+      confidenceCategory: confidenceAssessment.confidenceCategory,
+      hallucinationSignals: hall.signals,
+      confidenceAssessment,
+    };
+
+    validatedFindings.push(enrichedFinding);
+
+    if (enrichedFinding.evidenceType === 'Insufficient' || enrichedFinding.verificationStatus === 'Insufficient Evidence') {
       unsupportedClaimsCount += 1;
     }
     for (const r of res.results) {
@@ -175,32 +209,51 @@ export function crossValidateRepository(input) {
     'Insufficient Evidence': validatedFindings.filter((f) => f.verificationStatus === 'Insufficient Evidence').length,
   };
 
+  const summary = {
+    totalFindings: validatedFindings.length,
+    unsupportedClaimsCount,
+    validationFailuresCount,
+    staleReferencesCount,
+    contradictionsCount: contradictions.length,
+    dependencyConsistencyIssuesCount: dependencyConsistencyIssues.length,
+    evidenceBreakdown,
+    verificationBreakdown,
+  };
+
+  const reliabilityOverview = buildRepositoryReliabilityOverview({
+    findings: validatedFindings,
+    traceabilitySummary: summary,
+    repoCoverageRatio: input.repoCoverageRatio ?? 1,
+  });
+
   return {
     validatedFindings,
     traceability: {
       schemaVersion: '1.0.0',
       generatedAt: new Date().toISOString(),
       rootDir,
-      summary: {
-        totalFindings: validatedFindings.length,
-        unsupportedClaimsCount,
-        validationFailuresCount,
-        staleReferencesCount,
-        contradictionsCount: contradictions.length,
-        dependencyConsistencyIssuesCount: dependencyConsistencyIssues.length,
-        evidenceBreakdown,
-        verificationBreakdown,
-      },
+      summary,
+      reliabilityOverview,
+      confidenceMethodology: CONFIDENCE_METHODOLOGY,
       contradictions,
       dependencyConsistencyIssues,
       traceabilityIndex: validatedFindings.map((f) => ({
         id: f.id,
         category: f.category,
+        severity: f.severity,
         title: f.title,
         evidenceType: f.evidenceType,
         evidenceStrength: f.evidenceStrength,
         confidence: f.confidence,
+        confidenceScore: f.confidenceAssessment?.confidenceScore ?? null,
+        confidenceCategory: f.confidenceAssessment?.confidenceCategory || 'Insufficient Evidence',
         verificationStatus: f.verificationStatus,
+        reliabilityVerificationStatus: f.confidenceAssessment?.verificationStatus || 'Unverified',
+        dimensions: f.confidenceAssessment?.dimensions || null,
+        hallucinationSignals: f.confidenceAssessment?.hallucinationSignals || [],
+        supportingObservations: f.confidenceAssessment?.supportingObservations || [],
+        contradictoryObservations: f.confidenceAssessment?.contradictoryObservations || [],
+        missingInformation: f.confidenceAssessment?.missingInformation || [],
         limitations: f.limitations,
         validationWarnings: f.validationWarnings,
         references: (f.evidence || []).map((ev) => ({
@@ -255,14 +308,30 @@ export function renderCrossValidationMarkdown(traceability) {
     lines.push('');
   }
 
+  if (traceability.reliabilityOverview) {
+    const ro = traceability.reliabilityOverview;
+    const ratioStr = ro.verifiedSupportRatio !== null ? `${Math.round(ro.verifiedSupportRatio * 100)}%` : 'N/A (0 findings)';
+    lines.push(
+      '## Repository AI Reliability Overview',
+      '',
+      `- **Verified Findings:** ${ro.verifiedFindings} (Directly Verified: ${ro.directlyVerifiedFindings}, Independently Corroborated: ${ro.independentlyCorroboratedFindings})`,
+      `- **Partially Verified:** ${ro.partiallyVerifiedFindings} | **Inferred:** ${ro.inferredFindings} | **Unverified:** ${ro.unverifiedFindings} | **Contradicted:** ${ro.contradictedFindings}`,
+      `- **Hallucination Flags:** ${ro.hallucinationFlagsCount} | **Validation Failures:** ${ro.validationFailures} | **Verified Support Ratio:** ${ratioStr}`,
+      `- **Formula:** \`${ro.methodology.verifiedSupportRatioFormula}\``,
+      `- **Limitation:** ${ro.methodology.limitations[0]}`,
+      ''
+    );
+  }
+
   lines.push('## Finding-to-Source Traceability', '');
   if (traceabilityIndex.length === 0) {
     lines.push('No findings recorded.');
   } else {
     for (const item of traceabilityIndex) {
+      const scoreText = item.confidenceScore !== null && item.confidenceScore !== undefined ? ` (${Math.round(item.confidenceScore * 100)}%)` : ' (Score suppressed — Insufficient Evidence)';
       lines.push(
         `### [${item.id}] ${item.title}`,
-        `- **Evidence Type:** ${item.evidenceType} | **Strength:** ${item.evidenceStrength} | **Confidence:** ${item.confidence} | **Verification:** ${item.verificationStatus}`
+        `- **Evidence Type:** ${item.evidenceType} | **Strength:** ${item.evidenceStrength} | **Confidence Category:** ${item.confidenceCategory}${scoreText} | **Verification:** ${item.reliabilityVerificationStatus || item.verificationStatus}`
       );
       if (item.references.length > 0) {
         lines.push('- **Evidence:**');

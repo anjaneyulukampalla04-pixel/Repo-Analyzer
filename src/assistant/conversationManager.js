@@ -161,12 +161,14 @@ export class ConversationManager {
       onToken,
     });
 
-    // 7. Validate all cited references before displaying
+    // 7. Validate all cited references & score evidence confidence before displaying
     const validated = validateAssistantAnswer({
       rawAnswer,
       context,
       rootDir: repoEntry.rootDir,
       repoMeta: repoEntry.repoMeta,
+      graph: repoEntry.index?.graph || null,
+      ragDiagnostics: ragDiagnostics || (ragHits.length > 0 ? { retrievedCount: ragHits.length, contextExpanded: true } : null),
     });
 
     // 8. Update isolated session memory (bounded by retentionTurns)

@@ -236,7 +236,10 @@ export function renderComparisonDashboardHtml(model, reasoning, markdownReport) 
           <h3>Theoretical Trade-offs</h3>
           <ul style="margin:0 0 10px 18px;font-size:13px;">${reasoning.theoreticalTradeoffs.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
           <h3>Verified Claims (${claims.length})</h3>
-          ${claims.map((c) => `<details class="card-expand"><summary><span>${esc(c.title)}</span><span class="badge">${esc(c.verificationStatus)}</span></summary><div class="expand-body"><p>${esc(c.summary)}</p><p><strong>Methodology:</strong> ${esc(c.methodology)}</p></div></details>`).join('')}
+          ${claims.map((c) => {
+            const cScore = c.confidenceScore !== null && c.confidenceScore !== undefined ? ` (${c.confidenceScore})` : ' (Suppressed)';
+            return `<details class="card-expand"><summary><span>${esc(c.title)}</span><span><span class="badge">${esc(c.confidenceCategory || 'Strongly Supported')}${esc(cScore)}</span> <span class="badge">${esc(c.verificationStatus)}</span></span></summary><div class="expand-body"><p>${esc(c.summary)}</p><p><strong>Methodology:</strong> ${esc(c.methodology)}</p></div></details>`;
+          }).join('')}
         </div>
       </section>
     </main>

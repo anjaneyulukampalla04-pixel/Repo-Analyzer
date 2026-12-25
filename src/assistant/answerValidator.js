@@ -2,6 +2,8 @@ import { validateEvidenceItem } from '../evidence/validator.js';
 import { classifyFindingEvidence } from '../evidence/classifier.js';
 import { buildSourceLink } from '../evidence/collector.js';
 import { redactSecrets } from '../quality/classifier.js';
+import { evaluateFindingConfidence } from '../reliability/confidenceScorer.js';
+import { detectHallucinations } from '../reliability/hallucinationDetector.js';
 
 /**
  * Extract explicit file-path citations from generated LLM text (e.g. `src/app.js` or `src/app.js:12`)
@@ -33,6 +35,8 @@ export function validateAssistantAnswer({
   context,
   rootDir,
   repoMeta = null,
+  graph = null,
+  ragDiagnostics = null,
 }) {
   const fileCache = new Map();
   const candidates = [...(rawAnswer.proposedCitations || [])];
@@ -77,15 +81,42 @@ export function validateAssistantAnswer({
     }
   }
 
+  const validationResults = [
+    ...validatedRefs.map((v) => ({ valid: true, fileExists: true, lineValid: true, stale: false, evidence: v })),
+    ...invalidRefs.map((inv) => ({ valid: false, fileExists: false, lineValid: false, stale: false, evidence: inv })),
+  ];
+
   const classification = classifyFindingEvidence(
     { classification: rawAnswer.insufficientEvidence ? 'Potential Risk' : 'Confirmed Issue', confidence: 'High' },
-    {
-      results: [
-        ...validatedRefs.map((v) => ({ valid: true, fileExists: true, lineValid: true, stale: false, evidence: v })),
-        ...invalidRefs.map((inv) => ({ valid: false, fileExists: false, lineValid: false, stale: false, evidence: inv })),
-      ],
-    }
+    { results: validationResults }
   );
+
+  const hallucinationReport = detectHallucinations({
+    text: rawAnswer.text || '',
+    evidenceResults: validationResults,
+    rootDir,
+    graph,
+  });
+
+  const confidenceAssessment = evaluateFindingConfidence({
+    finding: {
+      id: 'ANS',
+      description: rawAnswer.text || '',
+      severity: 'Informational',
+      classification: rawAnswer.insufficientEvidence ? 'Potential Risk' : 'Confirmed Issue',
+      affectedFiles: Array.from(new Set(validatedRefs.map((r) => r.file))),
+      evidence: validatedRefs,
+    },
+    validationResults,
+    hallucinationReport,
+    ragDiagnostics: ragDiagnostics
+      ? {
+          retrievedCount: ragDiagnostics.retrievedCount ?? ragDiagnostics.resultCount ?? 0,
+          verifiedOverlapCount: validatedRefs.length,
+          contextExpanded: Boolean(ragDiagnostics.expandedCount || ragDiagnostics.contextExpanded),
+        }
+      : null,
+  });
 
   const limitations = [];
   if (rawAnswer.insufficientEvidence || validatedRefs.length === 0) {
@@ -94,6 +125,11 @@ export function validateAssistantAnswer({
   if (invalidRefs.length > 0) {
     limitations.push(
       `Rejected/flagged ${invalidRefs.length} unverified reference(s): ${invalidRefs.map((r) => `${r.file} (${r.reason})`).join('; ')}`
+    );
+  }
+  if (hallucinationReport.signalCount > 0) {
+    limitations.push(
+      `Hallucination detector flagged ${hallucinationReport.signalCount} unsupported item(s): ${hallucinationReport.signals.map((s) => `${s.type}:${s.target}`).join(', ')}`
     );
   }
   if ((context.injectionWarnings || []).length > 0) {
@@ -118,12 +154,14 @@ export function validateAssistantAnswer({
     verificationStatus:
       invalidRefs.length > 0 && validatedRefs.length === 0
         ? 'Insufficient Evidence'
-        : invalidRefs.length > 0
+        : invalidRefs.length > 0 || hallucinationReport.signalCount > 0
           ? 'Partially Validated'
           : validatedRefs.length > 0
             ? 'Validated'
             : 'Insufficient Evidence',
     confidence: validatedRefs.length === 0 ? 'Low' : classification.confidence,
+    confidenceAssessment,
+    hallucinationReport,
     limitations,
     securityWarnings: context.injectionWarnings || [],
   };

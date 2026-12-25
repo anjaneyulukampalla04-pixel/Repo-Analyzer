@@ -66,6 +66,7 @@ function summarizeRepoSnapshot(bundle) {
     findingsBySeverity: ho?.bySeverity || null,
     indicators: ho?.indicators || null,
     findings: bundle.qualityReport?.findings || [],
+    reliabilityOverview: bundle.qualityReport?.traceability?.reliabilityOverview || bundle.qualityReport?.healthOverview?.reliabilityOverview || null,
   };
 }
 
@@ -208,6 +209,8 @@ function buildComparisonClaims({ snapA, snapB, archDiff, techDiff, moduleDiff, f
     evidenceB: (snapB.layers || []).length ? [{ repo: snapB.repoName, note: `Layers: ${snapB.layers.join(', ')}` }] : [],
     methodology: 'Derived from classified graph node kinds, cluster layout, and layer assignments.',
     verificationStatus: 'Validated',
+    confidenceCategory: snapA.layers.length && snapB.layers.length ? 'Inferred Architectural Observation' : 'Insufficient Evidence',
+    confidenceScore: snapA.layers.length && snapB.layers.length ? 0.68 : null,
   });
 
   if (snapA.cyclesCount !== snapB.cyclesCount || snapA.cyclesCount > 0) {
@@ -219,6 +222,8 @@ function buildComparisonClaims({ snapA, snapB, archDiff, techDiff, moduleDiff, f
       evidenceB: [{ repo: snapB.repoName, note: `Tarjan SCC cycle count: ${snapB.cyclesCount}` }],
       methodology: 'Exact Tarjan Strongly Connected Components over parsed static imports.',
       verificationStatus: 'Validated',
+      confidenceCategory: 'Strongly Supported',
+      confidenceScore: 0.92,
     });
   }
 
@@ -237,6 +242,8 @@ function buildComparisonClaims({ snapA, snapB, archDiff, techDiff, moduleDiff, f
     evidenceB: snapB.languages.map((l) => ({ repo: snapB.repoName, note: `${l.name}: ${l.fileCount} files` })),
     methodology: 'Detected from file extensions, package manifests, and external SDK imports.',
     verificationStatus: 'Validated',
+    confidenceCategory: snapA.languages.length && snapB.languages.length ? 'Strongly Supported' : 'Partially Supported',
+    confidenceScore: snapA.languages.length && snapB.languages.length ? 0.9 : 0.65,
   });
 
   claims.push({
@@ -247,6 +254,8 @@ function buildComparisonClaims({ snapA, snapB, archDiff, techDiff, moduleDiff, f
     evidenceB: moduleDiff.onlyInB.slice(0, 4).map((m) => ({ repo: snapB.repoName, file: m.id, line: m.evidence?.startLine || 1 })),
     methodology: 'Normalized module role & name matching across non-external graph nodes.',
     verificationStatus: 'Validated',
+    confidenceCategory: 'Strongly Supported',
+    confidenceScore: 0.85,
   });
 
   if (snapA.healthAvailable && snapB.healthAvailable) {
@@ -265,6 +274,8 @@ function buildComparisonClaims({ snapA, snapB, archDiff, techDiff, moduleDiff, f
       evidenceB: [...secB, ...perfB].slice(0, 3).map((f) => ({ repo: snapB.repoName, file: f.affectedFiles?.[0] || 'repo', note: `[${f.id}] ${f.title}` })),
       methodology: 'Static deterministic rules with mandatory secret redaction; runtime exploitability not tested.',
       verificationStatus: fairness.unequalCoverage ? 'Partially Validated' : 'Validated',
+      confidenceCategory: fairness.unequalCoverage ? 'Partially Supported' : 'Strongly Supported',
+      confidenceScore: fairness.unequalCoverage ? 0.58 : 0.86,
     });
   } else {
     claims.push({
@@ -275,6 +286,8 @@ function buildComparisonClaims({ snapA, snapB, archDiff, techDiff, moduleDiff, f
       evidenceB: [],
       methodology: 'Fairness guardrail prevents comparing incomplete assessment bundles.',
       verificationStatus: 'Insufficient Evidence',
+      confidenceCategory: 'Insufficient Evidence',
+      confidenceScore: null,
     });
   }
 

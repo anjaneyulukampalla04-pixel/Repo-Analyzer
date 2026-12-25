@@ -64,11 +64,12 @@ export function renderComparisonMarkdown(model, reasoning) {
   );
 
   for (const c of claims) {
+    const scoreTxt = c.confidenceScore !== null && c.confidenceScore !== undefined ? ` (${c.confidenceScore})` : ' (Suppressed — Insufficient Evidence)';
     lines.push(
       `### ${c.title} (${c.dimension})`,
       `- **Observation:** ${c.summary}`,
       `- **Methodology:** ${c.methodology}`,
-      `- **Verification Status:** ${c.verificationStatus}`
+      `- **Evidence Confidence:** ${c.confidenceCategory || 'Strongly Supported'}${scoreTxt} | **Verification Status:** ${c.verificationStatus}`
     );
     for (const ev of [...(c.evidenceA || []), ...(c.evidenceB || [])].slice(0, 4)) {
       lines.push(`  - [${ev.repo}] ${ev.file ? `\`${ev.file}\`` : ''} ${ev.note || ''}`.trimEnd());
