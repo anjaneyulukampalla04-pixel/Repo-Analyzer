@@ -11,7 +11,8 @@
     "repo-analyzer-verify": "bin/repo-analyzer-verify.js",
     "repo-analyzer-dashboard": "bin/repo-analyzer-dashboard.js",
     "repo-analyzer-chat": "bin/repo-analyzer-chat.js",
-    "repo-analyzer-rag": "bin/repo-analyzer-rag.js"
+    "repo-analyzer-rag": "bin/repo-analyzer-rag.js",
+    "repo-analyzer-compare": "bin/repo-analyzer-compare.js"
   },
   "scripts": {
     "run": "node bin/repo-analyzer-run.js",
@@ -21,6 +22,7 @@
     "dashboard": "node bin/repo-analyzer-dashboard.js",
     "chat": "node bin/repo-analyzer-chat.js",
     "rag": "node bin/repo-analyzer-rag.js",
+    "compare": "node bin/repo-analyzer-compare.js",
     "test": "node --test test/*.test.js"
   },
   "engines": {

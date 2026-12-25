@@ -61,6 +61,7 @@ Core design principles built into the skill:
 
 ## Key Features
 
+- **AI-Powered Repository Comparison Engine (`repo-analyzer-compare`):** Compares any two local repositories, Git URLs/`owner/repo` targets, or existing `$WORK_DIR` analysis bundles across 7 configurable dimensions (`architecture`, `techStack`, `modules`, `dependencies`, `codeQuality`, `security`, `performance`) using SHA-1 revision + config cache reuse; generates side-by-side Mermaid and SVG architecture diagrams, cross-repo dependency/module/package diffs, coverage-fairness checks (`Not Fairly Comparable` warnings instead of false equivalence), neutral trade-off reasoning (without declaring a universal winner), and zero-CDN interactive `COMPARISON_DASHBOARD.html`, `COMPARISON_REPORT.md`, `comparison-report.json`, and print-to-PDF exports.
 - **RAG-Based Code Intelligence & Retrieval Engine (`repo-analyzer-rag`):** Indexes functions, classes, methods, interfaces, endpoints, modules, docs, and config using code-aware chunking and local SQLite vector storage (`node:sqlite`), excludes `.env`/private keys, supports configurable embedding providers (`local` offline default or `openai`/`custom`), runs hybrid search (semantic cosine + BM25 keyword + structural + metadata filters + RRF ranking), expands graph callers/callees within a token budget, detects stale indexes with incremental embedding-cache updates, and evaluates Precision@K, Recall@K, MRR, and Source Accuracy.
 - **Conversational Repository Assistant (`repo-analyzer-chat` & Dashboard Chat Panel):** Lets developers ask natural-language questions about architecture, files, symbols, data flows, dependency impact, feature placement, and risks with multi-turn follow-up memory, strict repository session isolation, prompt-injection neutralization, secret redaction, configurable LLM providers (`local` offline default or optional OpenAI/Anthropic/custom), live HTTP streaming (`--serve`), and Phase 1 evidence validation on every cited source reference.
 - **Analysis Coverage, Multi-Agent Validation & Benchmarking (`COVERAGE_AND_VALIDATION_REPORT.md`):** Tracks every discovered, supported, unsupported, ignored, skipped, analyzed, and failed file (never claiming complete coverage when files are excluded); validates structured agent schemas; detects cross-agent duplicates, tech mismatches, and contradictory descriptions; executes parallel module workers with timeouts, controlled retries, partial failure recovery, and secret-redacted observability; and includes a ground-truth benchmark suite across 8 repository archetypes.
@@ -327,8 +328,14 @@ node bin/repo-analyzer-rag.js index /path/to/target-repo --storage ./.rag-store
 node bin/repo-analyzer-rag.js search <repo-id> "authentication middleware" --storage ./.rag-store --expand
 node bin/repo-analyzer-rag.js update <repo-id> /path/to/target-repo --storage ./.rag-store
 npm run rag -- status <repo-id> --storage ./.rag-store
+
+# 8. AI-Powered Repository Comparison Engine (COMPARISON_DASHBOARD.html, COMPARISON_REPORT.md, comparison-report.json)
+node bin/repo-analyzer-compare.js /path/to/repo-a /path/to/repo-b --out ./compare-out
+node bin/repo-analyzer-compare.js /path/to/work-a /path/to/work-b --cache-dir ./.compare-cache --dimensions architecture,techStack,codeQuality
+npm run compare -- /path/to/repo-a /path/to/repo-b --out ./compare-out
 ```
 
+- `repo-analyzer-compare` options: `--out <dir>`, `--depth <quick|standard|deep>`, `--cache-dir <dir>`, `--dimensions <list>`, `--label-a <name>`, `--label-b <name>`, `--include-tests`, `--no-clone`.
 - `repo-analyzer-rag` options: `--storage <dir>`, `--repo-id <id>`, `--top-k <n>`, `--lang <lang>`, `--type <symbolType>`, `--path <prefix>`, `--expand`, `--include-tests`.
 - `repo-analyzer-chat` options: `--ask "<q>"`, `--session <id>`, `--session-file <path>` (persist multi-turn CLI context), `--provider <local|openai|anthropic>`, `--model <name>`, `--allow-external-llm`, `--serve`, `--port <n>`.
 - `repo-analyzer-run` options: `--depth <quick|standard|deep>`, `--concurrency <n>`, `--max-retries <n>`, `--timeout-ms <ms>`, `--include-tests`, `--run-tools`, `--no-png`.
@@ -457,6 +464,11 @@ Each `ANALYSIS_REPORT.md` typically covers:
 4. **Deep Module Analysis** *(narrative transitions, dataflow & trade-offs)*
 5. **Evaluation, Weaknesses & Takeaways** *(honest strengths, bottlenecks & "if redesigned")*
 
+Running `repo-analyzer-compare` generates a comparison workspace (`./compare-out/` by default):
+- `COMPARISON_DASHBOARD.html` — zero-CDN interactive side-by-side HTML dashboard with category filters (`architecture`, `techStack`, `modules`, `dependencies`, `codeQuality`, `security`, `performance`), side-by-side SVG/Mermaid diagrams, fairness banners, and HTML/Markdown/JSON/PDF export actions
+- `COMPARISON_REPORT.md` — structured Markdown comparison with side-by-side Mermaid diagrams, technology/package diffs, unequal-coverage notices, and source-backed claims
+- `comparison-report.json` — canonical comparison schema, metrics, claims, and neutral comparative reasoning payload
+
 ---
 
 ## Repository Map
@@ -473,11 +485,18 @@ Repo-Analyzer/
 │   ├── repo-analyzer-verify.js               # Evidence validation & cross-validation CLI
 │   ├── repo-analyzer-dashboard.js            # Interactive HTML Report Dashboard CLI
 │   ├── repo-analyzer-chat.js                 # Conversational Repository Assistant CLI (`--ask`, REPL, `--serve`)
-│   └── repo-analyzer-rag.js                  # RAG Code Intelligence & Hybrid Retrieval CLI (`index`, `search`, `update`, `status`, `delete`)
+│   ├── repo-analyzer-rag.js                  # RAG Code Intelligence & Hybrid Retrieval CLI (`index`, `search`, `update`, `status`, `delete`)
+│   └── repo-analyzer-compare.js              # Repository Comparison Engine CLI (`COMPARISON_DASHBOARD.html`, `COMPARISON_REPORT.md`, JSON)
 ├── docs/
 │   └── screenshots/                          # Generated SVG architecture previews & visual assets
 ├── src/
 │   ├── index.js                              # Public pipeline orchestration API
+│   ├── compare/
+│   │   ├── resolver.js                       # Repo/work-dir resolution, Git shallow clone & revision+config cache
+│   │   ├── comparator.js                     # Architecture, stack, module, quality/risk, fairness & evidence comparator
+│   │   ├── reasoning.js                      # Observed-vs-theoretical comparative trade-off & optional LLM synthesizer
+│   │   ├── reporter.js                       # Markdown comparison report & side-by-side Mermaid exporter
+│   │   └── dashboard.js                      # Zero-CDN interactive HTML comparison dashboard & SVG/JSON/MD/PDF exports
 │   ├── rag/
 │   │   ├── index.js                          # High-level `createRagEngine` facade
 │   │   ├── embeddings.js                     # Provider-independent local/OpenAI/custom embeddings
@@ -543,6 +562,7 @@ Repo-Analyzer/
 │   ├── architecture.test.js                  # Fixture tests (simple, multi-module, cycles, large, incomplete)
 │   ├── assistant.test.js                     # Conversational Q&A, follow-ups, session isolation, prompt-injection & chat server tests
 │   ├── benchmark.test.js                     # Ground-truth benchmark across 8 repo archetypes & failure recovery
+│   ├── compare.test.js                       # Cross-repo comparison, fairness checks, revision cache, large repos & exports
 │   ├── dashboard.test.js                     # HTML dashboard, charts, exports, large-repo & resilience tests
 │   ├── evidence.test.js                      # Reference validation, staleness, contradictions & CLI tests
 │   ├── quality.test.js                       # Quality/risk, secret-redaction & false-positive resistance tests
@@ -567,7 +587,8 @@ Repo Analyzer includes a zero-dependency automated test suite powered by Node.js
 npm test
 ```
 
-The test suite (`test/architecture.test.js`, `test/assistant.test.js`, `test/benchmark.test.js`, `test/dashboard.test.js`, `test/evidence.test.js`, `test/quality.test.js`, `test/rag.test.js`, `test/renderers.test.js`, and `test/validation.test.js`) verifies:
+The test suite (`test/architecture.test.js`, `test/assistant.test.js`, `test/benchmark.test.js`, `test/compare.test.js`, `test/dashboard.test.js`, `test/evidence.test.js`, `test/quality.test.js`, `test/rag.test.js`, `test/renderers.test.js`, and `test/validation.test.js`) verifies:
+- **Repository Comparison Engine:** Verifies similar repositories and architectural style comparisons (`monolith` vs `microservices`), polyglot & incomplete-doc comparisons, unequal-coverage & missing-analysis fairness labeling (`Not Fairly Comparable`), SHA-1 revision+config cache reuse across repeated runs, 60+ module comparison scaling, neutral trade-off reasoning, and HTML/Markdown/JSON/PDF exports via CLI and API.
 - **RAG Code Retrieval Engine:** Verifies multi-language code/doc/config ingestion, secret exclusion, prompt-injection neutralization, duplicate elimination, semantic vs. exact symbol queries, metadata filters, cross-module context expansion, SQLite persistence, stale-index detection & incremental updates, empty & 60+ module repos, Precision@K/Recall@K/MRR/Source Accuracy, and `ConversationManager` + `repo-analyzer-rag` CLI integration.
 - **Conversational Repository Assistant:** Verifies architecture, file/symbol, dataflow, and dependency-impact Q&A, multi-turn follow-up resolution, strict cross-repo session isolation, missing-evidence honesty, prompt-injection neutralization, hallucinated-citation rejection, 60+ module repos, live HTTP streaming (`/api/chat`), and CLI `--ask`.
 - **Simple & Multi-Module Apps:** Entrypoint, controller, component, service, model, database, and external API classification plus direct/indirect edges and data-flow traces.
@@ -661,7 +682,8 @@ External contributions are warmly welcomed! Whether you are fixing a typo, refin
 - [x] Analysis Accuracy, Coverage, Multi-Agent Validation & Benchmarking Engine (`COVERAGE_AND_VALIDATION_REPORT.md`, `RUN_SUMMARY.json`, bounded retries/timeouts, cross-agent consistency & 8-archetype benchmark suite)
 - [x] Conversational Repository Assistant (`repo-analyzer-chat`, Dashboard Chat Panel, follow-up memory, session isolation, prompt-injection defense & source-verified answers)
 - [x] RAG-Based Code Intelligence & Retrieval Engine (`repo-analyzer-rag`, SQLite vector store, code-aware chunking, hybrid semantic/BM25/structural search, incremental updates & Precision@K/MRR evaluation)
-- [x] Automated `node:test` suite with ground-truth fixtures covering visualization, quality/risk, traceability, dashboard, validation, benchmarking, conversational Q&A, and RAG retrieval
+- [x] AI-Powered Repository Comparison & Architecture Intelligence Engine (`repo-analyzer-compare`, 7-dimension comparison, coverage fairness gates, revision+config caching, neutral trade-offs & `COMPARISON_DASHBOARD.html`)
+- [x] Automated `node:test` suite with ground-truth fixtures covering visualization, quality/risk, traceability, dashboard, validation, benchmarking, conversational Q&A, RAG retrieval, and repository comparison
 - [ ] GitHub Actions CI workflow for automated PR testing
 - [ ] Dedicated `CONTRIBUTING.md` and GitHub issue/PR templates
 - [ ] Visual screenshots and recorded demo GIFs in `docs/screenshots/`

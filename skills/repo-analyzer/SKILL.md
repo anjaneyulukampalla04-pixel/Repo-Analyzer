@@ -299,7 +299,7 @@ description: Use when the user mentions "分析项目"、"分析仓库"、"分�
 ## 特殊场景
 
 - **超大型项目（>50000 行）**：优先分析核心模块，使用 Agent 并行分析
-- **对比分析模式**：两个项目分别完成阶段 1-4，然后在阶段 5 设计对比式报告结构，骨架约束中增加"设计决策对比"和"选型建议"
+- **对比分析模式**：两个项目分别完成阶段 1-4，然后在阶段 5 设计对比式报告结构，骨架约束中增加"设计决策对比"和"选型建议"；并运行 `node <skill-root>/bin/repo-analyzer-compare.js <repoA> <repoB> --out "$WORK_DIR"` 生成 `COMPARISON_DASHBOARD.html`、`COMPARISON_REPORT.md` 与 `comparison-report.json`（严格保持中立、标注覆盖率不对等风险，禁止在证据不足时强行宣布胜者）
 
 ## 输出要求
 

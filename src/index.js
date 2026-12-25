@@ -63,6 +63,11 @@ import {
   expandRetrievedContext,
   evaluateRetrievalQuality,
 } from './rag/index.js';
+import { loadOrAnalyzeRepository } from './compare/resolver.js';
+import { COMPARISON_DIMENSIONS, buildComparisonModel } from './compare/comparator.js';
+import { generateComparativeReasoning } from './compare/reasoning.js';
+import { renderComparisonMarkdown } from './compare/reporter.js';
+import { renderComparisonDashboardHtml } from './compare/dashboard.js';
 
 function buildScannedGraph(repoPath, options = {}) {
   const depthProfile = resolveDepthProfile(options.depthMode || 'standard');
@@ -610,6 +615,76 @@ export function createRepositoryAssistant(repoPaths, options = {}) {
 }
 
 /**
+ * Compare two repositories (local paths, pre-analyzed $WORK_DIR bundles, or Git URLs)
+ * and return the structured comparison model, comparative reasoning, Markdown, and HTML dashboard.
+ */
+export async function compareRepositories(repoA, repoB, options = {}) {
+  const [bundleA, bundleB] = await Promise.all([
+    loadOrAnalyzeRepository(repoA, {
+      label: options.labelA,
+      depthMode: options.depthMode,
+      includeTests: options.includeTests,
+      cacheDir: options.cacheDir,
+      allowClone: options.allowClone,
+      clustered: options.clustered,
+      preferPrecomputed: options.preferPrecomputed,
+      runAnalysisFn: (rp, opts) => runValidatedAnalysis(rp, opts),
+    }),
+    loadOrAnalyzeRepository(repoB, {
+      label: options.labelB,
+      depthMode: options.depthMode,
+      includeTests: options.includeTests,
+      cacheDir: options.cacheDir,
+      allowClone: options.allowClone,
+      clustered: options.clustered,
+      preferPrecomputed: options.preferPrecomputed,
+      runAnalysisFn: (rp, opts) => runValidatedAnalysis(rp, opts),
+    }),
+  ]);
+
+  const model = buildComparisonModel(bundleA, bundleB, { dimensions: options.dimensions });
+  const reasoning = await generateComparativeReasoning(model, { provider: options.provider });
+  const markdown = renderComparisonMarkdown(model, reasoning);
+  const dashboardHtml = renderComparisonDashboardHtml(model, reasoning, markdown);
+
+  return {
+    model,
+    reasoning,
+    markdown,
+    dashboardHtml,
+  };
+}
+
+/**
+ * Persist comparison outputs (`COMPARISON_REPORT.md`, `comparison-report.json`, `COMPARISON_DASHBOARD.html`) to disk.
+ */
+export async function writeComparisonArtifacts(repoA, repoB, outDir, options = {}) {
+  const { model, reasoning, markdown, dashboardHtml } = await compareRepositories(repoA, repoB, options);
+  const absOut = path.resolve(outDir);
+  fs.mkdirSync(absOut, { recursive: true });
+
+  const jsonPath = path.join(absOut, 'comparison-report.json');
+  const markdownPath = path.join(absOut, 'COMPARISON_REPORT.md');
+  const dashboardPath = path.join(absOut, 'COMPARISON_DASHBOARD.html');
+
+  fs.writeFileSync(jsonPath, JSON.stringify({ model, reasoning }, null, 2), 'utf8');
+  fs.writeFileSync(markdownPath, markdown + '\n', 'utf8');
+  fs.writeFileSync(dashboardPath, dashboardHtml, 'utf8');
+
+  return {
+    outDir: absOut,
+    fairness: model.fairness,
+    repoA: { name: model.repoA.repoName, sourceType: model.repoA.sourceType, cacheHit: model.repoA.cacheHit },
+    repoB: { name: model.repoB.repoName, sourceType: model.repoB.sourceType, cacheHit: model.repoB.cacheHit },
+    files: {
+      jsonPath,
+      markdownPath,
+      dashboardPath,
+    },
+  };
+}
+
+/**
  * Write architecture graph JSON, Mermaid diagrams, SVG, optional PNG, and interactive HTML to disk.
  * @param {string} repoPath
  * @param {string} outDir
@@ -725,4 +800,10 @@ export {
   hybridSearch,
   expandRetrievedContext,
   evaluateRetrievalQuality,
+  loadOrAnalyzeRepository,
+  COMPARISON_DIMENSIONS,
+  buildComparisonModel,
+  generateComparativeReasoning,
+  renderComparisonMarkdown,
+  renderComparisonDashboardHtml,
 };
