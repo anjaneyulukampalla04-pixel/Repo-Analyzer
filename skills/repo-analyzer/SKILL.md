@@ -266,9 +266,9 @@ description: Use when the user mentions "分析项目"、"分析仓库"、"分�
     ```bash
     node <skill-root>/bin/repo-analyzer-dashboard.js "$WORK_DIR" --from-dir --out "$WORK_DIR"
     ```
-12. **一体化编排与覆盖率/一致性审计（可选快捷入口）**：也可直接运行统一编排命令一次性生成全套产物、`RUN_SUMMARY.json` 与 `COVERAGE_AND_VALIDATION_REPORT.md`：
+12. **一体化编排、增量分析与覆盖率审计（可选快捷入口）**：也可直接运行统一编排命令一次性生成全套产物、`RUN_SUMMARY.json`、`INCREMENTAL_ANALYSIS_REPORT.md` 与 `COVERAGE_AND_VALIDATION_REPORT.md`；默认启用增量变更检测与依赖感知缓存（支持 `full` / `incremental` / `targeted` / `validation-only` 策略）：
     ```bash
-    node <skill-root>/bin/repo-analyzer-run.js <target-repo-dir> --depth standard --out "$WORK_DIR"
+    node <skill-root>/bin/repo-analyzer-run.js <target-repo-dir> --depth standard --strategy incremental --out "$WORK_DIR"
     ```
     - **覆盖率诚实原则**：若存在被跳过（`test-file` / `exceeds-max-file-size`）、不支持扩展名、忽略目录或读取失败的文件，严禁宣称"100% 完整仓库覆盖"
     - **多 Agent 一致性原则**：多个 LLM agent 达成一致不构成独立证据，必须通过 `CROSS_VALIDATION_REPORT.md` 与确定性代码事实校验
@@ -309,6 +309,7 @@ description: Use when the user mentions "分析项目"、"分析仓库"、"分�
 4. 工程质量与风险报告：`$WORK_DIR/QUALITY_AND_RISK_REPORT.md` 与 `$WORK_DIR/quality-assessment.json`（含透明的确定性指标公式、严重性分级与可执行修复建议）
 5. 证据溯源与交叉验证报告：`$WORK_DIR/CROSS_VALIDATION_REPORT.md` 与 `$WORK_DIR/evidence-traceability.json`（每项结论标注 `Direct` / `Corroborated` / `Inferred` / `Insufficient`、起止行号、符号与验证状态）
 6. 覆盖率与一致性验证报告：`$WORK_DIR/COVERAGE_AND_VALIDATION_REPORT.md` 与 `$WORK_DIR/RUN_SUMMARY.json`（含文件/模块覆盖率台账、任务重试/超时状态与多 Agent 一致性校验）
+7. 增量分析与缓存报告：`$WORK_DIR/INCREMENTAL_ANALYSIS_REPORT.md` 与 `$WORK_DIR/analysis-history.json`（含 Git/SHA-256 变更检测、依赖影响传播、缓存命中率与避免的 Worker/Embedding 开销统计）
 7. 结构化图谱与静态导出：`$WORK_DIR/architecture-graph.json` 及 `$WORK_DIR/diagrams/`（`architecture.mmd`、`dataflow.mmd`、`architecture.svg`，以及在本地具备光栅化工具时生成的 `architecture.png`）
 8. 大量使用 Mermaid 图表展示架构、流程、数据流
 9. 面向需要理解业务架构的开发者

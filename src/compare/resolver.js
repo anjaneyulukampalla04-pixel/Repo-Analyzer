@@ -21,12 +21,21 @@ function normalizeGitUrl(target) {
 
 function getGitRevision(dir) {
   try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], {
+    const rev = execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: dir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 3000,
     }).trim();
+    if (!rev) return null;
+    // Do not treat dirty working trees as matching a clean HEAD commit revision
+    const dirty = execFileSync('git', ['status', '--porcelain'], {
+      cwd: dir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 3000,
+    }).trim();
+    return dirty ? null : rev;
   } catch {
     return null;
   }
@@ -157,11 +166,13 @@ export async function loadOrAnalyzeRepository(target, options = {}) {
       }
     }
 
-    // 4. Execute Phase 1 validated analysis pipeline
+    // 4. Execute Phase 1 validated (and optionally cached/incremental) analysis pipeline
     const analyzed = await options.runAnalysisFn(workDir, {
       depthMode,
       includeTests,
       clustered: options.clustered,
+      cacheDir: options.cacheDir || null,
+      strategy: options.cacheDir ? 'incremental' : 'full',
     });
 
     const bundle = {

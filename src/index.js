@@ -63,6 +63,29 @@ import {
   expandRetrievedContext,
   evaluateRetrievalQuality,
 } from './rag/index.js';
+import {
+  ANALYZER_VERSION,
+  DEFAULT_PROMPT_VERSION,
+  computeRepoKey,
+  IncrementalCacheStore,
+} from './incremental/cacheStore.js';
+import {
+  MANIFEST_FILES,
+  CONFIG_FILES,
+  computeConfigAndManifestFingerprint,
+  detectGitChanges,
+  detectRepositoryChanges,
+} from './incremental/changeDetector.js';
+import {
+  buildModuleContextHash,
+  analyzeChangeImpact,
+  selectTargetedModules,
+} from './incremental/impactAnalyzer.js';
+import {
+  ANALYSIS_STRATEGIES,
+  renderIncrementalAnalysisMarkdown,
+  runIncrementalAnalysis,
+} from './incremental/engine.js';
 import { loadOrAnalyzeRepository } from './compare/resolver.js';
 import { COMPARISON_DIMENSIONS, buildComparisonModel } from './compare/comparator.js';
 import { generateComparativeReasoning } from './compare/reasoning.js';
@@ -391,6 +414,16 @@ export function writeDashboardArtifacts(target, outDir, options = {}) {
  * -> Coverage & Consistency Validation -> Dashboard & Reports.
  */
 export async function runValidatedAnalysis(repoPath, options = {}) {
+  if (
+    options.strategy ||
+    options.cacheDir ||
+    options.cacheStore ||
+    options.forceFull ||
+    options.targets ||
+    options.ragEngine
+  ) {
+    return runIncrementalAnalysis(repoPath, options);
+  }
   const depthProfile = resolveDepthProfile(options.depthMode || 'standard');
   const { scan, parsedFiles, graph } = buildScannedGraph(repoPath, { ...options, depthMode: depthProfile.id });
 
@@ -489,61 +522,115 @@ export async function runValidatedAnalysis(repoPath, options = {}) {
  * Write all Repo-Analyzer artifacts (graph, diagrams, quality, traceability, coverage/validation, dashboard) to disk.
  */
 export async function writeFullAnalysisArtifacts(repoPath, outDir, options = {}) {
-  const res = await runValidatedAnalysis(repoPath, options);
   const absOut = path.resolve(outDir);
-  const vizFiles = persistRenderedBundle(
-    {
-      graph: res.graph,
-      mermaidArch: res.artifacts.mermaidArch,
-      mermaidDataFlow: res.artifacts.mermaidDataFlow,
-      svg: res.artifacts.svg,
-      html: res.artifacts.interactiveHtml,
-    },
-    absOut,
-    { skipPng: options.skipPng }
-  );
+  const ownedRagEngine =
+    !options.ragEngine && options.ragDir ? await createRagEngine({ storageDir: path.resolve(options.ragDir) }) : null;
+  const ragEngine = options.ragEngine || ownedRagEngine;
+  try {
+    const res = await runValidatedAnalysis(repoPath, {
+      ...options,
+      outDir: absOut,
+      ragEngine,
+    });
 
-  const qualityJsonPath = path.join(absOut, 'quality-assessment.json');
-  const qualityMdPath = path.join(absOut, 'QUALITY_AND_RISK_REPORT.md');
-  const traceabilityJsonPath = path.join(absOut, 'evidence-traceability.json');
-  const crossValidationPath = path.join(absOut, 'CROSS_VALIDATION_REPORT.md');
-  const runSummaryPath = path.join(absOut, 'RUN_SUMMARY.json');
-  const coverageMdPath = path.join(absOut, 'COVERAGE_AND_VALIDATION_REPORT.md');
-  const dashboardPath = path.join(absOut, 'DASHBOARD_REPORT.html');
-  const dashboardJsonPath = path.join(absOut, 'dashboard-data.json');
+    if (res.incremental?.executedStrategy === 'validation-only') {
+      fs.mkdirSync(absOut, { recursive: true });
+      const traceabilityJsonPath = path.join(absOut, 'evidence-traceability.json');
+      const crossValidationPath = path.join(absOut, 'CROSS_VALIDATION_REPORT.md');
+      const incrementalMdPath = path.join(absOut, 'INCREMENTAL_ANALYSIS_REPORT.md');
+      const historyJsonPath = path.join(absOut, 'analysis-history.json');
 
-  fs.writeFileSync(qualityJsonPath, JSON.stringify(res.qualityReport, null, 2), 'utf8');
-  fs.writeFileSync(qualityMdPath, res.artifacts.qualityMarkdown + '\n', 'utf8');
-  fs.writeFileSync(traceabilityJsonPath, JSON.stringify(res.qualityReport.traceability, null, 2), 'utf8');
-  fs.writeFileSync(crossValidationPath, res.artifacts.crossValidationMarkdown + '\n', 'utf8');
-  fs.writeFileSync(runSummaryPath, JSON.stringify(res.orchestration, null, 2), 'utf8');
-  fs.writeFileSync(coverageMdPath, res.artifacts.coverageValidationMarkdown + '\n', 'utf8');
-  fs.writeFileSync(dashboardPath, res.artifacts.dashboardHtml, 'utf8');
-  fs.writeFileSync(dashboardJsonPath, JSON.stringify(res.viewModel, null, 2), 'utf8');
+      fs.writeFileSync(traceabilityJsonPath, JSON.stringify(res.qualityReport.traceability, null, 2), 'utf8');
+      fs.writeFileSync(crossValidationPath, res.artifacts.crossValidationMarkdown + '\n', 'utf8');
+      fs.writeFileSync(incrementalMdPath, renderIncrementalAnalysisMarkdown(res) + '\n', 'utf8');
+      fs.writeFileSync(historyJsonPath, JSON.stringify(res.incremental.history || [], null, 2), 'utf8');
 
-  return {
-    outDir: absOut,
-    metadata: res.orchestration.metadata,
-    coverage: res.orchestration.coverage,
-    consistency: res.orchestration.consistency,
-    observability: {
-      completedTasks: res.orchestration.observability.completedTasks,
-      failedTasksCount: res.orchestration.observability.failedTasksCount,
-      retryCount: res.orchestration.observability.retryCount,
-      durationMs: res.orchestration.observability.durationMs,
-    },
-    files: {
-      ...vizFiles.files,
-      qualityJsonPath,
-      qualityMdPath,
-      traceabilityJsonPath,
-      crossValidationPath,
-      runSummaryPath,
-      coverageMdPath,
-      dashboardPath,
-      dashboardJsonPath,
-    },
-  };
+      return {
+        outDir: absOut,
+        strategy: 'validation-only',
+        incremental: res.incremental,
+        traceabilitySummary: res.qualityReport.traceability.summary,
+        files: {
+          traceabilityJsonPath,
+          crossValidationPath,
+          incrementalMdPath,
+          historyJsonPath,
+        },
+      };
+    }
+
+    const vizFiles = persistRenderedBundle(
+      {
+        graph: res.graph,
+        mermaidArch: res.artifacts.mermaidArch,
+        mermaidDataFlow: res.artifacts.mermaidDataFlow,
+        svg: res.artifacts.svg,
+        html: res.artifacts.interactiveHtml,
+      },
+      absOut,
+      { skipPng: options.skipPng }
+    );
+
+    const qualityJsonPath = path.join(absOut, 'quality-assessment.json');
+    const qualityMdPath = path.join(absOut, 'QUALITY_AND_RISK_REPORT.md');
+    const traceabilityJsonPath = path.join(absOut, 'evidence-traceability.json');
+    const crossValidationPath = path.join(absOut, 'CROSS_VALIDATION_REPORT.md');
+    const runSummaryPath = path.join(absOut, 'RUN_SUMMARY.json');
+    const coverageMdPath = path.join(absOut, 'COVERAGE_AND_VALIDATION_REPORT.md');
+    const dashboardPath = path.join(absOut, 'DASHBOARD_REPORT.html');
+    const dashboardJsonPath = path.join(absOut, 'dashboard-data.json');
+
+    fs.writeFileSync(qualityJsonPath, JSON.stringify(res.qualityReport, null, 2), 'utf8');
+    fs.writeFileSync(qualityMdPath, res.artifacts.qualityMarkdown + '\n', 'utf8');
+    fs.writeFileSync(traceabilityJsonPath, JSON.stringify(res.qualityReport.traceability, null, 2), 'utf8');
+    fs.writeFileSync(crossValidationPath, res.artifacts.crossValidationMarkdown + '\n', 'utf8');
+    fs.writeFileSync(runSummaryPath, JSON.stringify(res.orchestration, null, 2), 'utf8');
+    fs.writeFileSync(coverageMdPath, res.artifacts.coverageValidationMarkdown + '\n', 'utf8');
+    fs.writeFileSync(dashboardPath, res.artifacts.dashboardHtml, 'utf8');
+    fs.writeFileSync(dashboardJsonPath, JSON.stringify(res.viewModel, null, 2), 'utf8');
+
+    const extraFiles = {};
+    if (res.incremental) {
+      const incrementalMdPath = path.join(absOut, 'INCREMENTAL_ANALYSIS_REPORT.md');
+      const historyJsonPath = path.join(absOut, 'analysis-history.json');
+      fs.writeFileSync(
+        incrementalMdPath,
+        (res.artifacts.incrementalMarkdown || renderIncrementalAnalysisMarkdown(res)) + '\n',
+        'utf8'
+      );
+      fs.writeFileSync(historyJsonPath, JSON.stringify(res.incremental.history || [], null, 2), 'utf8');
+      extraFiles.incrementalMdPath = incrementalMdPath;
+      extraFiles.historyJsonPath = historyJsonPath;
+    }
+
+    return {
+      outDir: absOut,
+      metadata: res.orchestration.metadata,
+      coverage: res.orchestration.coverage,
+      consistency: res.orchestration.consistency,
+      incremental: res.incremental || null,
+      observability: {
+        completedTasks: res.orchestration.observability.completedTasks,
+        failedTasksCount: res.orchestration.observability.failedTasksCount,
+        retryCount: res.orchestration.observability.retryCount,
+        durationMs: res.orchestration.observability.durationMs,
+      },
+      files: {
+        ...vizFiles.files,
+        qualityJsonPath,
+        qualityMdPath,
+        traceabilityJsonPath,
+        crossValidationPath,
+        runSummaryPath,
+        coverageMdPath,
+        dashboardPath,
+        dashboardJsonPath,
+        ...extraFiles,
+      },
+    };
+  } finally {
+    if (ownedRagEngine) ownedRagEngine.close();
+  }
 }
 
 /**
@@ -806,4 +893,19 @@ export {
   generateComparativeReasoning,
   renderComparisonMarkdown,
   renderComparisonDashboardHtml,
+  ANALYZER_VERSION,
+  DEFAULT_PROMPT_VERSION,
+  computeRepoKey,
+  IncrementalCacheStore,
+  MANIFEST_FILES,
+  CONFIG_FILES,
+  computeConfigAndManifestFingerprint,
+  detectGitChanges,
+  detectRepositoryChanges,
+  buildModuleContextHash,
+  analyzeChangeImpact,
+  selectTargetedModules,
+  ANALYSIS_STRATEGIES,
+  renderIncrementalAnalysisMarkdown,
+  runIncrementalAnalysis,
 };

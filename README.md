@@ -61,6 +61,7 @@ Core design principles built into the skill:
 
 ## Key Features
 
+- **Incremental Repository Analysis & Intelligent Caching (`--strategy incremental`, `INCREMENTAL_ANALYSIS_REPORT.md`):** Combines Git (`git diff -M` + `git status --porcelain`) with deterministic SHA-256 content hashing (supporting repos both with and without Git history, including delete & rename detection); traces reverse/forward dependency impact to refresh only changed files and impacted dependents; invalidates caches automatically on source, manifest, config, depth-mode, `modelId`, `promptVersion`, or analyzer-version shifts; supports `full`, `incremental`, `targeted`, and `validation-only` strategies across `Quick`/`Standard`/`Deep`; selectively updates RAG embeddings; and records persistent execution history (`analysis-history.json`).
 - **AI-Powered Repository Comparison Engine (`repo-analyzer-compare`):** Compares any two local repositories, Git URLs/`owner/repo` targets, or existing `$WORK_DIR` analysis bundles across 7 configurable dimensions (`architecture`, `techStack`, `modules`, `dependencies`, `codeQuality`, `security`, `performance`) using SHA-1 revision + config cache reuse; generates side-by-side Mermaid and SVG architecture diagrams, cross-repo dependency/module/package diffs, coverage-fairness checks (`Not Fairly Comparable` warnings instead of false equivalence), neutral trade-off reasoning (without declaring a universal winner), and zero-CDN interactive `COMPARISON_DASHBOARD.html`, `COMPARISON_REPORT.md`, `comparison-report.json`, and print-to-PDF exports.
 - **RAG-Based Code Intelligence & Retrieval Engine (`repo-analyzer-rag`):** Indexes functions, classes, methods, interfaces, endpoints, modules, docs, and config using code-aware chunking and local SQLite vector storage (`node:sqlite`), excludes `.env`/private keys, supports configurable embedding providers (`local` offline default or `openai`/`custom`), runs hybrid search (semantic cosine + BM25 keyword + structural + metadata filters + RRF ranking), expands graph callers/callees within a token budget, detects stale indexes with incremental embedding-cache updates, and evaluates Precision@K, Recall@K, MRR, and Source Accuracy.
 - **Conversational Repository Assistant (`repo-analyzer-chat` & Dashboard Chat Panel):** Lets developers ask natural-language questions about architecture, files, symbols, data flows, dependency impact, feature placement, and risks with multi-turn follow-up memory, strict repository session isolation, prompt-injection neutralization, secret redaction, configurable LLM providers (`local` offline default or optional OpenAI/Anthropic/custom), live HTTP streaming (`--serve`), and Phase 1 evidence validation on every cited source reference.
@@ -314,9 +315,11 @@ node bin/repo-analyzer-dashboard.js /path/to/target-repo --out ./dashboard-outpu
 node bin/repo-analyzer-dashboard.js /path/to/work-dir --from-dir --out ./dashboard-output
 npm run dashboard -- /path/to/target-repo --out ./dashboard-output
 
-# 5. Unified Validated Pipeline (All reports, coverage ledger, consistency, retries & observability)
-node bin/repo-analyzer-run.js /path/to/target-repo --depth standard --out ./full-output
-npm run run -- /path/to/target-repo --depth deep --out ./full-output
+# 5. Unified Validated & Incremental Pipeline (All reports, coverage ledger, incremental caching & observability)
+node bin/repo-analyzer-run.js /path/to/target-repo --depth standard --strategy incremental --out ./full-output
+node bin/repo-analyzer-run.js /path/to/target-repo --strategy targeted --targets src/services/auth.service.js --out ./full-output
+node bin/repo-analyzer-run.js /path/to/target-repo --strategy validation-only --refresh --out ./full-output
+npm run run -- /path/to/target-repo --depth deep --force-full --out ./full-output
 
 # 6. Conversational Repository Assistant (CLI --ask, interactive REPL, or live --serve Dashboard Chat)
 node bin/repo-analyzer-chat.js /path/to/target-repo --ask "Explain the architecture of this repository."
@@ -338,7 +341,7 @@ npm run compare -- /path/to/repo-a /path/to/repo-b --out ./compare-out
 - `repo-analyzer-compare` options: `--out <dir>`, `--depth <quick|standard|deep>`, `--cache-dir <dir>`, `--dimensions <list>`, `--label-a <name>`, `--label-b <name>`, `--include-tests`, `--no-clone`.
 - `repo-analyzer-rag` options: `--storage <dir>`, `--repo-id <id>`, `--top-k <n>`, `--lang <lang>`, `--type <symbolType>`, `--path <prefix>`, `--expand`, `--include-tests`.
 - `repo-analyzer-chat` options: `--ask "<q>"`, `--session <id>`, `--session-file <path>` (persist multi-turn CLI context), `--provider <local|openai|anthropic>`, `--model <name>`, `--allow-external-llm`, `--serve`, `--port <n>`.
-- `repo-analyzer-run` options: `--depth <quick|standard|deep>`, `--concurrency <n>`, `--max-retries <n>`, `--timeout-ms <ms>`, `--include-tests`, `--run-tools`, `--no-png`.
+- `repo-analyzer-run` options: `--depth <quick|standard|deep>`, `--strategy <full|incremental|targeted|validation-only>`, `--cache-dir <dir>`, `--targets <list>`, `--model-id <id>`, `--prompt-version <ver>`, `--rag-dir <dir>`, `--force-full`, `--refresh`, `--history`, `--concurrency <n>`, `--max-retries <n>`, `--timeout-ms <ms>`, `--include-tests`, `--run-tools`, `--no-png`.
 - `repo-analyzer-viz` options: `--enrich <json-path>`, `--include-tests`, `--cluster-threshold <n>`, `--clustered`, `--full`, `--no-png`.
 - `repo-analyzer-assess` options: `--run-tools` (runs locally installed `eslint`/`ruff` if available), `--ai-findings <json>`, `--include-tests`.
 - `repo-analyzer-verify` options: `--graph <json>`, `--quality <json>`, `--claims <json>`, `--refresh` (relocates stale references after source edits).
@@ -437,6 +440,8 @@ Reports and intermediate analysis drafts are saved under your home directory (`$
 ├── QUALITY_AND_RISK_REPORT.md          # Actionable code quality, architecture, security & performance report
 ├── CROSS_VALIDATION_REPORT.md          # Evidence classification, reference validation & contradiction checks
 ├── COVERAGE_AND_VALIDATION_REPORT.md   # File/module coverage ledger, consistency & retry observability
+├── INCREMENTAL_ANALYSIS_REPORT.md      # Git/SHA-256 change diff, impact blast radius & cache hit ratio
+├── analysis-history.json               # Persistent run history (revisions, changed files, avoided calls)
 ├── RUN_SUMMARY.json                    # Full orchestrated execution, validation & observability metadata
 ├── architecture-graph.json             # Canonical nodes, edges, cycles, clusters & data-flow evidence
 ├── quality-assessment.json             # Classified findings, deterministic health index & methodology
@@ -516,6 +521,11 @@ Repo-Analyzer/
 │   │   └── server.js                         # Lightweight HTTP server for live Dashboard Chat (`/api/chat`)
 │   ├── orchestrator/
 │   │   └── runner.js                         # Analysis planner, parallel workers, retries, timeouts & observability
+│   ├── incremental/
+│   │   ├── cacheStore.js                     # Persistent SQLite (`node:sqlite`) + JSON fallback snapshot, file, module & history store
+│   │   ├── changeDetector.js                 # Git diff (`-M`), `--porcelain`, SHA-256 content-hash, non-Git rename & manifest detector
+│   │   ├── impactAnalyzer.js                 # Dependency-aware reverse/forward blast radius & boundary-shift analyzer
+│   │   └── engine.js                         # `full`, `incremental`, `targeted` & `validation-only` strategy router + RAG sync
 │   ├── validation/
 │   │   ├── depthProfiles.js                  # Quick, Standard & Deep depth contracts and invariants
 │   │   ├── coverage.js                       # Systematic file/module coverage & exclusion ledger
@@ -565,6 +575,7 @@ Repo-Analyzer/
 │   ├── compare.test.js                       # Cross-repo comparison, fairness checks, revision cache, large repos & exports
 │   ├── dashboard.test.js                     # HTML dashboard, charts, exports, large-repo & resilience tests
 │   ├── evidence.test.js                      # Reference validation, staleness, contradictions & CLI tests
+│   ├── incremental.test.js                   # Incremental caching, Git/non-Git renames, impact invalidation, strategies & 65-module benchmark
 │   ├── quality.test.js                       # Quality/risk, secret-redaction & false-positive resistance tests
 │   ├── rag.test.js                           # Multi-language RAG ingestion, SQLite persistence, hybrid search, stale update & accuracy tests
 │   ├── renderers.test.js                     # Mermaid, SVG, HTML, CLI, Python & manifest tests
@@ -587,7 +598,8 @@ Repo Analyzer includes a zero-dependency automated test suite powered by Node.js
 npm test
 ```
 
-The test suite (`test/architecture.test.js`, `test/assistant.test.js`, `test/benchmark.test.js`, `test/compare.test.js`, `test/dashboard.test.js`, `test/evidence.test.js`, `test/quality.test.js`, `test/rag.test.js`, `test/renderers.test.js`, and `test/validation.test.js`) verifies:
+The test suite (`test/architecture.test.js`, `test/assistant.test.js`, `test/benchmark.test.js`, `test/compare.test.js`, `test/dashboard.test.js`, `test/evidence.test.js`, `test/incremental.test.js`, `test/quality.test.js`, `test/rag.test.js`, `test/renderers.test.js`, and `test/validation.test.js`) verifies:
+- **Incremental Analysis & Caching Engine:** Verifies 100% cache reuse on unchanged repeats with exact graph/quality parity, reverse-dependent impact propagation (`auth.service` → `auth.middleware`) avoiding unrelated modules, file additions/deletions/renames in both Git (`git diff -M`) and non-Git repos (content-hash matching), cache invalidation on `package.json`/config/`promptVersion`/`modelId`/`depthMode`/cache corruption, `targeted` & `validation-only` CLI/API strategies, selective RAG updates, and a measured 65-module benchmark (1 file modified: `1/65` files reanalyzed, `2/65` worker calls, `63` LLM calls avoided, `130` embedding ops avoided, `97.7%` cache hit ratio, `296ms` vs `1514ms` full).
 - **Repository Comparison Engine:** Verifies similar repositories and architectural style comparisons (`monolith` vs `microservices`), polyglot & incomplete-doc comparisons, unequal-coverage & missing-analysis fairness labeling (`Not Fairly Comparable`), SHA-1 revision+config cache reuse across repeated runs, 60+ module comparison scaling, neutral trade-off reasoning, and HTML/Markdown/JSON/PDF exports via CLI and API.
 - **RAG Code Retrieval Engine:** Verifies multi-language code/doc/config ingestion, secret exclusion, prompt-injection neutralization, duplicate elimination, semantic vs. exact symbol queries, metadata filters, cross-module context expansion, SQLite persistence, stale-index detection & incremental updates, empty & 60+ module repos, Precision@K/Recall@K/MRR/Source Accuracy, and `ConversationManager` + `repo-analyzer-rag` CLI integration.
 - **Conversational Repository Assistant:** Verifies architecture, file/symbol, dataflow, and dependency-impact Q&A, multi-turn follow-up resolution, strict cross-repo session isolation, missing-evidence honesty, prompt-injection neutralization, hallucinated-citation rejection, 60+ module repos, live HTTP streaming (`/api/chat`), and CLI `--ask`.
@@ -683,7 +695,8 @@ External contributions are warmly welcomed! Whether you are fixing a typo, refin
 - [x] Conversational Repository Assistant (`repo-analyzer-chat`, Dashboard Chat Panel, follow-up memory, session isolation, prompt-injection defense & source-verified answers)
 - [x] RAG-Based Code Intelligence & Retrieval Engine (`repo-analyzer-rag`, SQLite vector store, code-aware chunking, hybrid semantic/BM25/structural search, incremental updates & Precision@K/MRR evaluation)
 - [x] AI-Powered Repository Comparison & Architecture Intelligence Engine (`repo-analyzer-compare`, 7-dimension comparison, coverage fairness gates, revision+config caching, neutral trade-offs & `COMPARISON_DASHBOARD.html`)
-- [x] Automated `node:test` suite with ground-truth fixtures covering visualization, quality/risk, traceability, dashboard, validation, benchmarking, conversational Q&A, RAG retrieval, and repository comparison
+- [x] Incremental Repository Analysis & Intelligent Caching Engine (Git + SHA-256 change/rename detection, dependency-aware impact propagation, `full`/`incremental`/`targeted`/`validation-only` strategies, persistent SQLite cache & `analysis-history.json`)
+- [x] Automated `node:test` suite with ground-truth fixtures covering visualization, quality/risk, traceability, dashboard, validation, benchmarking, conversational Q&A, RAG retrieval, repository comparison, and incremental caching
 - [ ] GitHub Actions CI workflow for automated PR testing
 - [ ] Dedicated `CONTRIBUTING.md` and GitHub issue/PR templates
 - [ ] Visual screenshots and recorded demo GIFs in `docs/screenshots/`
