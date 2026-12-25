@@ -205,6 +205,29 @@ export function assessArchitectureRisks(graph, files) {
   const totalEdges = graph.edges.length;
   const crossClusterEdges = (graph.clusterEdges || []).reduce((acc, ce) => acc + ce.count, 0);
   if ((graph.clusters?.length || 0) >= 3 && totalEdges >= 8 && crossClusterEdges / totalEdges > 0.75) {
+    const sampleCrossEvidence = [];
+    for (const edge of graph.edges) {
+      const sNode = nodeById.get(edge.source);
+      const tNode = nodeById.get(edge.target);
+      if (sNode && tNode && !tNode.external && sNode.cluster !== tNode.cluster) {
+        const ev = edge.evidence?.[0];
+        sampleCrossEvidence.push({
+          file: ev?.file || sNode.id,
+          line: ev?.line || 1,
+          snippet: ev?.snippet || `${sNode.cluster} -> ${tNode.cluster} (${edge.source} -> ${edge.target})`,
+          rule: 'cross-cluster-coupling',
+        });
+        if (sampleCrossEvidence.length >= 3) break;
+      }
+    }
+    if (sampleCrossEvidence.length === 0 && files[0]) {
+      sampleCrossEvidence.push({
+        file: files[0].relPath,
+        line: 1,
+        snippet: `crossClusterEdges=${crossClusterEdges}/${totalEdges}`,
+        rule: 'cross-cluster-coupling',
+      });
+    }
     findings.push(
       createFinding({
         category: 'Architecture Risk',
@@ -215,14 +238,7 @@ export function assessArchitectureRisks(graph, files) {
         description: `${crossClusterEdges} of ${totalEdges} direct dependencies (${Math.round(
           (crossClusterEdges / totalEdges) * 100
         )}%) cross cluster boundaries, suggesting blurred module boundaries.`,
-        evidence: [
-          {
-            file: graph.clusters[0]?.id || 'root',
-            line: 1,
-            snippet: `crossClusterEdges=${crossClusterEdges}/${totalEdges}`,
-            rule: 'cross-cluster-coupling',
-          },
-        ],
+        evidence: sampleCrossEvidence,
         whyItMatters: 'High inter-domain coupling indicates weak encapsulation and makes modular extraction difficult.',
         potentialImpact: 'Changes ripple across unrelated domains, increasing coordination overhead.',
         recommendedSolution: 'Define explicit public barrel/facade APIs per domain module and reduce cross-domain internal imports.',

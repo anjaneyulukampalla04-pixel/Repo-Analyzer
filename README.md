@@ -9,7 +9,7 @@
 
 **Repository:** <https://github.com/anjaneyulukampalla04-pixel/Repo-Analyzer>
 
-**Repo Analyzer** is a zero-dependency AI coding agent skill, plugin, and standalone engineering intelligence toolkit for deep architectural analysis, interactive visualization, quality/risk assessment, evidence verification, hybrid RAG code retrieval, and conversational repository Q&A. Rather than simply describing what individual files contain, Repo Analyzer uncovers *why* system components are designed the way they are, verifies every claim against live source code, and delivers interactive HTML dashboards, Mermaid/SVG diagrams, and source-grounded natural-language answers.
+**Repo Analyzer** is a zero-dependency AI coding agent skill, plugin, and standalone software intelligence platform for deep architectural analysis, interactive visualization, AI code quality & risk assessment, evidence-backed confidence scoring & hallucination detection, incremental caching, hybrid RAG code retrieval, cross-repository comparison, and conversational repository Q&A. Rather than simply listing what files contain, Repo Analyzer uncovers *why* system components are designed the way they are, scores every finding transparently by on-disk source evidence, and delivers offline interactive HTML dashboards, Mermaid/SVG diagrams, and source-grounded natural-language answers.
 
 Compatible with [Claude Code](https://claude.ai/claude-code), [Antigravity](https://github.com/google-deepmind/antigravity), [OpenClaw](https://github.com/anthropics/openclaw), [OpenAI Codex](https://github.com/openai/codex), and other AI agents supporting standard skills or plugin interfaces.
 
@@ -162,16 +162,19 @@ sequenceDiagram
     Main-->>Dev: Deliver final report path & summary
 ```
 
-### 4. Phase 1 & Phase 2 Full Intelligence Pipeline (RAG + Validation + Assistant)
+### 4. Complete Phase 1 & Phase 2 Intelligence Pipeline
 
 ```mermaid
 flowchart LR
-    Repo["Target Repository"] --> Scan["Scanner & Multi-Lang Parsers"]
+    Repo["Target Repository"] --> Delta["Incremental Change & Impact Engine (Git diff + SHA-256)"]
+    Delta --> Scan["Scanner & Multi-Lang Parsers"]
     Scan --> Graph["Architecture Graph & Data Flows"]
     Graph --> Quality["Quality, Security & Perf Engine"]
-    Quality --> Evidence["Evidence Collector & Cross-Validator"]
-    Evidence --> Orch["Parallel Orchestrator & Coverage Ledger"]
+    Quality --> Evidence["Evidence Cross-Validator & Hallucination Detector"]
+    Evidence --> Conf["Confidence Scorer & Reliability Overview"]
+    Conf --> Orch["Parallel Orchestrator, Cache Store & Coverage Ledger"]
     Orch --> Outputs["DASHBOARD_REPORT.html / ARCHITECTURE_INTERACTIVE.html / MD / SVG"]
+    Orch --> Compare["Repository Comparison Engine (COMPARISON_DASHBOARD.html)"]
 
     Repo --> Ingest["RAG Ingestor & Secret Filter"]
     Ingest --> Chunks["Code-Aware Chunker"]
@@ -179,7 +182,7 @@ flowchart LR
     SQLite --> Hybrid["Hybrid Search (Semantic + BM25 + Structural)"]
     Hybrid --> Expand["Graph Context Expander"]
     Expand --> Chat["Conversational Assistant (CLI / Live Server / Dashboard)"]
-    Evidence --> Chat
+    Conf --> Chat
 ```
 
 ---
@@ -251,7 +254,7 @@ Because Repo Analyzer is a zero-runtime-dependency prompt/skill plugin, deployme
    - Install from your organization's fork with `/plugin marketplace add <your-org>/Repo-Analyzer`.
 4. **Offline / Air-Gapped Environments:**
    - Package the repository directory (no `npm install` or build step is required) and copy it into the agent's skills directory.
-   - All standalone CLIs (`repo-analyzer-run`, `repo-analyzer-viz`, `repo-analyzer-assess`, `repo-analyzer-verify`, `repo-analyzer-dashboard`, `repo-analyzer-chat`, `repo-analyzer-rag`) run offline with default local embeddings and deterministic static analysis.
+   - All standalone CLIs (`repo-analyzer-run`, `repo-analyzer-viz`, `repo-analyzer-assess`, `repo-analyzer-verify`, `repo-analyzer-dashboard`, `repo-analyzer-chat`, `repo-analyzer-rag`, `repo-analyzer-compare`) run offline with default local embeddings, persistent SQLite storage, and deterministic static analysis.
 5. **Local Live Dashboard & Streaming Chat Server Deployment:**
    ```bash
    node bin/repo-analyzer-chat.js /path/to/target-repo --serve --port 4173
@@ -397,14 +400,23 @@ Below are real SVG architecture previews generated directly by `repo-analyzer-vi
 #### Verified CLI Working Demo Outputs
 Running the standalone Phase 1 & Phase 2 CLIs on this repository produces:
 ```text
-$ node bin/repo-analyzer-run.js . --out ./out --no-png
--> Analyzed 53 modules across 53 files, generated DASHBOARD_REPORT.html, QUALITY_AND_RISK_REPORT.md, CROSS_VALIDATION_REPORT.md, and RUN_SUMMARY.json
+$ node bin/repo-analyzer-viz.js analyze . --out ./out --no-png
+-> Extracted 71 nodes across 16 directory clusters, 158 direct edges (155 confirmed, 3 inferred), 457 indirect edges, 0 circular cycles
+
+$ node bin/repo-analyzer-run.js . --out ./out --strategy incremental --no-png
+-> Full baseline: 68 modules analyzed; Zero-change repeat run: 100% cache hit ratio (0 files reanalyzed, 68 worker calls avoided)
+
+$ node bin/repo-analyzer-verify.js . --graph ./out/architecture-graph.json --quality ./out/quality-assessment.json --out ./out
+-> Validated 217 findings: 185 Verified, 32 Inferred, 0 Unsupported Claims, 0 Hallucination Flags
 
 $ node bin/repo-analyzer-rag.js index . --storage ./.rag-store
--> Indexed 386 code/doc/config chunks into SQLite (.rag-store/repo-analyzer.sqlite)
+-> Indexed 75 files (498 code/doc/config chunks) into SQLite (.rag-store/repo-analyzer.sqlite)
 
-$ node bin/repo-analyzer-chat.js . --ask "Where is hybridSearch implemented?"
--> [Direct | Validated] Cited: src/rag/search.js, bin/repo-analyzer-rag.js, src/assistant/retriever.js
+$ node bin/repo-analyzer-chat.js . --ask "Where is evaluateFindingConfidence implemented?"
+-> [Validated | Strongly Supported (0.978)] Cited: src/reliability/confidenceScorer.js, src/reliability/benchmark.js, src/quality/classifier.js
+
+$ node bin/repo-analyzer-compare.js test/fixtures/multi-module-app test/fixtures/monolith-app --out ./compare-out
+-> Generated COMPARISON_DASHBOARD.html, COMPARISON_REPORT.md & comparison-report.json with coverage fairness & evidence confidence
 ```
 
 Additional interactive HTML dashboard screenshots or terminal GIFs under `docs/screenshots/` are warmly welcomed—see [Contributing](#contributing).
