@@ -24,8 +24,12 @@ Compatible with [Claude Code](https://claude.ai/claude-code), [Antigravity](http
 - [Installation & Deployment](#installation--deployment)
 - [GitHub Actions Integration](#github-actions-integration)
 - [Usage & Working Demo](#usage--working-demo)
+- [Automated Pull Request Review](#automated-pull-request-review-phase-3)
 - [Analysis Depth & Quality Gates](#analysis-depth--quality-gates)
 - [Output & Workspace Structure](#output--workspace-structure)
+- [Multi-Format Report Export](#multi-format-report-export)
+- [Repository History & Architecture Evolution](#repository-history--architecture-evolution)
+- [AI Usage & Cost Tracking](#ai-usage--cost-tracking)
 - [Repository Map](#repository-map)
 - [Automated Tests & Verification](#automated-tests--verification)
 - [Try It & Report Issues](#try-it--report-issues)
@@ -69,6 +73,11 @@ Core design principles built into the skill:
 - **Conversational Repository Assistant (`repo-analyzer-chat` & Dashboard Chat Panel):** Lets developers ask natural-language questions about architecture, files, symbols, data flows, dependency impact, feature placement, and risks with multi-turn follow-up memory, strict repository session isolation, prompt-injection neutralization, secret redaction, configurable LLM providers (`local` offline default or optional OpenAI/Anthropic/custom), live HTTP streaming (`--serve`), and Phase 1 evidence validation on every cited source reference.
 - **Analysis Coverage, Multi-Agent Validation & Benchmarking (`COVERAGE_AND_VALIDATION_REPORT.md`):** Tracks every discovered, supported, unsupported, ignored, skipped, analyzed, and failed file (never claiming complete coverage when files are excluded); validates structured agent schemas; detects cross-agent duplicates, tech mismatches, and contradictory descriptions; executes parallel module workers with timeouts, controlled retries, partial failure recovery, and secret-redacted observability; and includes a ground-truth benchmark suite across 8 repository archetypes.
 - **Professional Interactive HTML Report Dashboard (`DASHBOARD_REPORT.html`):** Converts repository analysis results into a dark-themed, zero-dependency software intelligence dashboard featuring Repository Overview, Project Health SVG charts, Interactive Architecture & Data-Flow Explorer, searchable/sortable Module Explorer, filterable Risk & Evidence Explorers, Prioritized Recommendations (Immediate / Short-Term / Long-Term), Executive Summary, and Standalone HTML, Markdown, JSON, and Print-to-PDF exports.
+- **GitHub Actions Integration:** Provides a reusable workflow, composite action, and repository CI workflow for push, pull request, manual, and scheduled analysis. It supports depth and strategy inputs, targeted modules, advisory or blocking failures, least-privilege permissions, summaries, and downloadable report artifacts.
+- **Change-Aware Pull Request Review:** Inspects PR commits and changed lines, reuses incremental analysis, reports evidence-backed impact and risks, and can publish validated review feedback. Advisory, strict, and manual policies are available; fork PRs do not receive secrets or write permissions.
+- **Versioned Multi-Format Exports:** Renders a validated analysis model to standalone HTML, paginated PDF, JSON, and Markdown. Example exports and the JSON schema are included in the repository.
+- **Repository History & Evolution:** Stores compact analysis snapshots and compares revisions for module, dependency, coverage, and finding changes without storing source text in the history snapshots.
+- **AI Usage & Cost Observability:** Tracks external model and embedding request usage, labels provider-reported versus estimated tokens, supports user-supplied versioned prices and optional budgets, and exports local summaries and an offline dashboard. Remote prices are intentionally not hard-coded.
 - **Evidence-Backed Findings & Source Traceability (`CROSS_VALIDATION_REPORT.md`):** Maps findings, module responsibilities, dependencies, and data flows to exact repository-relative file paths, `startLine`–`endLine` spans, enclosing symbols, and GitHub/local source links; classifies evidence as `Direct`, `Corroborated`, `Inferred`, or `Insufficient`; detects stale modified files and contradictory claims without silently dropping uncertain findings.
 - **Code Quality & Risk Assessment Engine (`QUALITY_AND_RISK_REPORT.md`):** Evaluates Code Quality (complexity, duplication, nesting, empty catches), Architecture Risks (cycles, high coupling, SPOFs, layer inversions), Security Risks (redacted secret detection, SQL/command injection, TLS/CORS/dependency checks), Performance Risks (N+1 loops, sync blocking I/O in server handlers, unbounded queries), and Maintainability (tests, docs, lockfile, debt markers).
 - **Transparent Classification & Deterministic Indicators:** Separates **Confirmed Issues**, **Potential Risks**, and **Architectural Recommendations**, documents exact static rule formulas (`100 - weighted penalties`), and never exposes raw secret values.
@@ -186,6 +195,26 @@ flowchart LR
     Conf --> Chat
 ```
 
+### 5. Phase 3 Delivery, Review & Observability
+
+```mermaid
+flowchart LR
+  Events[Push / Pull Request / Dispatch / Schedule] --> Actions[Reusable Workflow / Composite Action]
+  Actions --> Core[Analyzer and Existing Phase 1–2 Engines]
+  PR[Pull Request Changes] --> Review[Change Detection and Impact Review]
+  Review --> Core
+  Core --> Model[Validated Canonical Analysis Model]
+  Model --> Formats[HTML / PDF / JSON / Markdown]
+  Core --> History[Versioned Analysis Snapshots]
+  LLM[External Model or Embedding Request] --> Ledger[Local Usage Ledger]
+  Core --> Ledger
+  Formats --> Artifact[GitHub Artifacts and Job Summary]
+  Review --> Publish[Guarded PR Review / Optional Strict Gate]
+  Ledger --> Usage[Usage CLI and Offline Dashboard]
+```
+
+The analysis engines produce source-grounded results locally. GitHub Actions checks out the analyzer and target repository separately; the PR workflow analyzes changes and writes reports before its permission-limited publishing job. Export formats share one validated model, while repository history and usage are stored separately from source files.
+
 ---
 
 ## Installation & Deployment
@@ -193,7 +222,7 @@ flowchart LR
 ### Prerequisites
 
 - **Git** installed and available on `PATH`
-- **Node.js `>= 20.0.0`** (uses built-in `node:test` and `node:sqlite`; zero external npm packages required)
+- **Node.js `>= 20.0.0`** (uses built-in `node:test`; uses `node:sqlite` when available and falls back where it is not; zero external npm packages required)
 - An AI coding agent that supports skills or plugins (e.g., Claude Code, Antigravity, OpenClaw, OpenAI Codex)
 - *(Optional)* [`cloc`](https://github.com/AlDanial/cloc) for faster effective LOC scanning (standard shell utilities work as fallback)
 
@@ -255,7 +284,7 @@ Because Repo Analyzer is a zero-runtime-dependency prompt/skill plugin, deployme
    - Install from your organization's fork with `/plugin marketplace add <your-org>/Repo-Analyzer`.
 4. **Offline / Air-Gapped Environments:**
    - Package the repository directory (no `npm install` or build step is required) and copy it into the agent's skills directory.
-   - All standalone CLIs (`repo-analyzer-run`, `repo-analyzer-viz`, `repo-analyzer-assess`, `repo-analyzer-verify`, `repo-analyzer-dashboard`, `repo-analyzer-chat`, `repo-analyzer-rag`, `repo-analyzer-compare`) run offline with default local embeddings, persistent SQLite storage, and deterministic static analysis.
+   - Standalone CLIs run offline with default local embeddings and deterministic static analysis. Persistent stores use SQLite when the Node runtime supports `node:sqlite`, with local fallback behavior where it does not.
 5. **Local Live Dashboard & Streaming Chat Server Deployment:**
    ```bash
    node bin/repo-analyzer-chat.js /path/to/target-repo --serve --port 4173
@@ -464,41 +493,25 @@ npm run compare -- /path/to/repo-a /path/to/repo-b --out ./compare-out
 - `repo-analyzer-verify` options: `--graph <json>`, `--quality <json>`, `--claims <json>`, `--refresh` (relocates stale references after source edits), `--feedback-file <path>`, `--mark-finding <id>`, `--verdict <verdict>`, `--comment <text>`, `--reverify <fb-id>`.
 - `repo-analyzer-dashboard` options: `--from-dir` (assemble from existing `$WORK_DIR` artifacts), `--depth <label>`, `--ai-findings <json>`, `--run-tools`.
 
-### Working Demo (Sample Walkthrough)
+### Working Demo
 
-> **Note:** Repo Analyzer is a headless AI agent skill rather than a hosted web application, so there is no standalone live web URL. Below is a representative walkthrough of the interactive session and output format.
+Repo-Analyzer is available as local CLIs and an agent skill; this repository does not host a live demo service. Run the core analysis and all four report exports against an included fixture:
 
-**Step 1 — Prompt your agent:**
-```text
-Analyze repo https://github.com/expressjs/express using Standard mode and focus on middleware architecture.
+```bash
+npm run run -- test/fixtures/multi-module-app \
+  --out ./repo-analysis-out/demo \
+  --strategy full \
+  --export html,json,markdown,pdf \
+  --no-png
 ```
 
-**Step 2 — Agent reports repository scale and asks adaptive focus questions (Stages 2 & 4):**
-```text
-Detected repository: expressjs/express
-Effective LOC scan complete (excluding tests, docs, and lockfiles).
-Select analysis depth:
-  [ ] Quick    (Core >= 30%, Secondary >= 10%)
-  [x] Standard (Core >= 60%, Secondary >= 30%) - Recommended
-  [ ] Deep     (Core >= 90%, Secondary >= 60%)
+Open `repo-analysis-out/demo/DASHBOARD_REPORT.html` for the interactive dashboard. The same run writes the validated HTML, PDF, JSON, and Markdown exports alongside architecture, quality, evidence, and coverage artifacts. For a quick comparison demo, run:
 
-Follow-up focus question:
-  1. Should the report open with a full ecosystem comparison (Express vs Koa vs Fastify),
-     or jump straight into the middleware and routing pipeline?
+```bash
+npm run compare -- test/fixtures/multi-module-app test/fixtures/monolith-app --out ./repo-analysis-out/compare-demo
 ```
 
-**Step 3 — Generated `ANALYSIS_REPORT.md` excerpt (Stage 8):**
-```markdown
-## Middleware Pipeline: Why Linear Instead of Onion Model?
-
-Rather than adopting an onion-model execution stack, Express uses a sequential
-linear pipeline where each handler explicitly invokes `next()` to advance control.
-That keeps the core mental model minimal and easy to debug, but makes
-post-response hooks awkward without wrapping response methods—a trade-off later
-addressed by Koa's `async/await` middleware stack.
-
-(Source reference: lib/router/index.js)
-```
+Checked-in example artifacts are available in [`docs/examples/simple-app-export/`](docs/examples/simple-app-export/): [Markdown report](docs/examples/simple-app-export/ANALYSIS_REPORT.md), [PDF](docs/examples/simple-app-export/ANALYSIS_REPORT.pdf), [JSON export](docs/examples/simple-app-export/ANALYSIS_EXPORT.json), [standalone HTML](docs/examples/simple-app-export/ANALYSIS_REPORT.html), and [history snapshot](docs/examples/simple-app-export/analysis-history.json).
 
 ### Screenshots & Visual Demos
 
@@ -510,26 +523,26 @@ Below are real SVG architecture previews generated directly by `repo-analyzer-vi
 #### Layered Architecture of `multi-module-app` Fixture
 ![Multi-Module Architecture Preview](docs/screenshots/multi-module-architecture.svg)
 
-#### Verified CLI Working Demo Outputs
-Running the standalone Phase 1 & Phase 2 CLIs on this repository produces:
+#### Example CLI Outputs
+These commands exercise the local Phase 1 and Phase 2 paths without API credentials:
 ```text
 $ node bin/repo-analyzer-viz.js analyze . --out ./out --no-png
 -> Extracted 71 nodes across 16 directory clusters, 158 direct edges (155 confirmed, 3 inferred), 457 indirect edges, 0 circular cycles
 
-$ node bin/repo-analyzer-run.js . --out ./out --strategy incremental --no-png
--> Full baseline: 68 modules analyzed; Zero-change repeat run: 100% cache hit ratio (0 files reanalyzed, 68 worker calls avoided)
+$ node bin/repo-analyzer-run.js test/fixtures/multi-module-app --out ./repo-analysis-out/demo --strategy full --export html,json,markdown,pdf --no-png
+-> Writes the canonical reports, interactive dashboard, architecture and quality artifacts, and selected exports.
 
 $ node bin/repo-analyzer-verify.js . --graph ./out/architecture-graph.json --quality ./out/quality-assessment.json --out ./out
 -> Validated 217 findings: 185 Verified, 32 Inferred, 0 Unsupported Claims, 0 Hallucination Flags
 
-$ node bin/repo-analyzer-rag.js index . --storage ./.rag-store
--> Indexed 75 files (498 code/doc/config chunks) into SQLite (.rag-store/repo-analyzer.sqlite)
+$ node bin/repo-analyzer-rag.js index test/fixtures/multi-module-app --storage ./.rag-store
+-> Creates or refreshes a local RAG index (SQLite where supported; local embedding mode needs no API key).
 
-$ node bin/repo-analyzer-chat.js . --ask "Where is evaluateFindingConfidence implemented?"
--> [Validated | Strongly Supported (0.978)] Cited: src/reliability/confidenceScorer.js, src/reliability/benchmark.js, src/quality/classifier.js
+$ node bin/repo-analyzer-chat.js . --ask "Where is confidence scoring implemented?"
+-> Answers from indexed repository context and validates cited source references.
 
-$ node bin/repo-analyzer-compare.js test/fixtures/multi-module-app test/fixtures/monolith-app --out ./compare-out
--> Generated COMPARISON_DASHBOARD.html, COMPARISON_REPORT.md & comparison-report.json with coverage fairness & evidence confidence
+$ node bin/repo-analyzer-compare.js test/fixtures/multi-module-app test/fixtures/monolith-app --out ./repo-analysis-out/compare-demo
+-> Writes a comparison dashboard, Markdown report, and JSON comparison model.
 ```
 
 Additional interactive HTML dashboard screenshots or terminal GIFs under `docs/screenshots/` are warmly welcomed—see [Contributing](#contributing).
@@ -561,6 +574,9 @@ Reports and intermediate analysis drafts are saved under your home directory (`$
 ```text
 ~/repo-analyses/{project-name}-{YYYYMMDD}/
 ├── ANALYSIS_REPORT.md                  # Final unified architectural report
+├── ANALYSIS_REPORT.html                # Standalone, searchable, print-ready technical report
+├── ANALYSIS_REPORT.pdf                 # Optional paginated PDF rendered from the same HTML report
+├── ANALYSIS_EXPORT.json                # Versioned, secret-redacted canonical export data
 ├── DASHBOARD_REPORT.html               # Professional offline interactive HTML intelligence dashboard
 ├── ARCHITECTURE_INTERACTIVE.html       # Self-contained offline interactive architecture explorer
 ├── QUALITY_AND_RISK_REPORT.md          # Actionable code quality, architecture, security & performance report
@@ -588,6 +604,74 @@ Reports and intermediate analysis drafts are saved under your home directory (`$
     └── 08-coverage.md                  # Coverage summary table (kept out of final report)
 ```
 
+## Multi-Format Report Export
+
+`repo-analyzer-run` exports HTML, JSON, and Markdown from one validated report model by default. PDF uses the same standalone HTML as its input, so the analysis content stays aligned across formats.
+
+```bash
+npm run run -- ./path/to/repository --out ./analysis-out
+npm run run -- ./path/to/repository --out ./analysis-out --export html,json,markdown,pdf
+npm run run -- ./path/to/repository --out ./analysis-out --sections summary,architecture,findings,evidence,recommendations
+npm run run -- ./path/to/repository --out ./analysis-out --no-diagrams --appendix
+```
+
+PDF creation uses a small built-in PDF writer with no browser or native runtime dependency. It creates a cover, contents, paginated report sections, and page-number footers. The standalone HTML works offline and has text filtering and clickable contents links. The existing dashboard and architecture explorer continue to be written.
+
+`src/exports/schema.json` documents JSON schema version `1.0.0`. The exporter omits absolute workspace paths and source snippets, redacts secret-like strings, and validates required fields and evidence line ranges. Finding IDs are stable across export formats. Future incompatible shape changes must increment `schemaVersion`; additive optional fields may be introduced compatibly.
+
+The `--sections` choices are `summary`, `architecture`, `modules`, `findings`, `evidence`, `recommendations`, and `validation`. `--appendix` adds technical counts and execution details. Example HTML, JSON, Markdown, and PDF exports are available under [`docs/examples/simple-app-export/`](docs/examples/simple-app-export/).
+
+## Repository History & Architecture Evolution
+
+Each completed analysis using the persistent incremental cache also records a compact snapshot of repository metadata, commit/branch/tag, analyzer and prompt/model versions, coverage status, architecture modules/relationships, and findings/evidence references. Snapshot records do not include repository source text. The existing SQLite cache is extended with a versioned `analysis_snapshots` table and indexes; JSON fallback stores use the same snapshot shape. Local cache files remain private to the machine and should be included in your own backup plan if you need to retain history.
+
+The history CLI uses the same cache directory as analysis (by default `./repo-analysis-out/.repo-analyzer-cache`):
+
+```bash
+npm run history -- ./path/to/repository list
+npm run history -- ./path/to/repository list --branch main --mode standard --commit abc123
+npm run history -- ./path/to/repository dashboard --out ./analysis-history.html
+npm run history -- ./path/to/repository compare <before-snapshot-id> <after-snapshot-id> --out ./evolution
+npm run history -- ./path/to/repository export --out ./analysis-history.json
+npm run history -- ./path/to/repository stats
+npm run history -- ./path/to/repository prune --keep 100
+npm run history -- ./path/to/repository delete <snapshot-id>
+```
+
+## AI Usage & Cost Tracking
+
+Repo-Analyzer records external model and embedding requests in a shared local ledger. OpenAI and Anthropic assistant requests, OpenAI embeddings, and custom provider callbacks are tracked with provider/model, component, analysis/repository context, duration, retry count, success state, and provider-reported token usage when returned. Prompt contents are not stored; a SHA-256 fingerprint supports repeated-request analysis. Local deterministic assistant and embedding work is not recorded as a remote request and is treated as zero-cost by the pricing calculator.
+
+The ledger uses SQLite when the installed Node runtime provides `node:sqlite`, with a JSON fallback. Its default location is `repo-analysis-out/.repo-analyzer-usage`; set `REPO_ANALYZER_USAGE_DIR` to choose another directory. The usage commands support summary, event listing, JSON export, and a standalone offline HTML dashboard:
+
+```bash
+npm run usage -- summary
+npm run usage -- events --provider openai --component assistant
+npm run usage -- export --out ./usage.json --from 2026-01-01
+npm run usage -- dashboard --out ./usage.html
+```
+
+Remote model prices change over time, so no provider rates are embedded in the application. Copy [`.repo-analyzer-pricing.example.json`](.repo-analyzer-pricing.example.json) to `.repo-analyzer-pricing.json`, add the current per-million-token rates from your provider’s billing documentation, and set a pricing `version`. Rates are keyed by `provider:model` and may optionally include `cachedInputPerMillion`. Set `REPO_ANALYZER_PRICING_FILE` to load a pricing file elsewhere. Unknown rates are shown as unavailable, never as zero; local deterministic work is explicitly zero-cost. The pricing document format is described by [`pricing.schema.json`](src/observability/pricing.schema.json).
+
+Optional budgets can be set in `.repo-analyzer.json`. `mode` accepts `off`, `warning`, or `enforce`; limits are `perAnalysisTokens`, `perAnalysisUsd`, `perRepositoryUsd`, `dailyUsd`, and `monthlyUsd`. For example:
+
+```json
+{
+  "usage": {
+    "mode": "warning",
+    "perAnalysisTokens": 120000,
+    "perAnalysisUsd": 2.5,
+    "dailyUsd": 20
+  }
+}
+```
+
+Warning mode allows calls and attaches budget warnings to usage events. Enforce mode checks estimates before the provider request and refuses calls projected to exceed configured limits; budget estimates cannot know provider output tokens in advance. The dashboard includes summaries by provider, model, component, repository, and analysis mode, plus retry, estimation, repeated-prompt, large-context, and unknown-price signals. Usage data remains on the machine that ran the analysis; do not publish its ledger when repository identifiers or operational patterns are private.
+
+The dashboard filters by date, branch, commit, and analysis mode. `compare` writes Markdown and JSON evolution reports with module, relationship, external-integration, finding, severity, evidence, and health deltas. Finding matching uses the stable snapshot ID when available plus category/rule/evidence-path/title fingerprints. A finding is marked resolved only when the snapshots have compatible analyzer, prompt, model, mode, configuration, and complete coverage; otherwise it is reported as uncomparable. Module matching currently uses repository-relative module IDs, so a rename appears as removal plus addition unless the analyzer exposes a stable equivalent ID.
+
+Retention is opt-in via `prune`; the default keeps all SQLite snapshots. Use `--keep N` and optional `--before ISO_DATE` to remove older entries. `export` creates a versioned snapshot archive for backup or transfer. The `schemaVersion` allows later format upgrades without silently interpreting incompatible histories.
+
 Each `ANALYSIS_REPORT.md` typically covers:
 1. **Problem Context & Domain Map** *(optional for well-known repos)*
 2. **Competitive Positioning** *(design philosophy differences vs. peers)*
@@ -606,121 +690,32 @@ Running `repo-analyzer-compare` generates a comparison workspace (`./compare-out
 
 ```text
 Repo-Analyzer/
-├── .claude-plugin/
-│   ├── marketplace.json                      # Plugin marketplace catalog entry
-│   └── plugin.json                           # Plugin manifest & metadata
-├── bin/
-│   ├── repo-analyzer-run.js                  # Unified orchestrated pipeline & validation CLI
-│   ├── repo-analyzer-viz.js                  # Interactive visualization CLI (`analyze`, `render`)
-│   ├── repo-analyzer-assess.js               # Code quality & risk assessment CLI
-│   ├── repo-analyzer-verify.js               # Evidence validation & cross-validation CLI
-│   ├── repo-analyzer-dashboard.js            # Interactive HTML Report Dashboard CLI
-│   ├── repo-analyzer-chat.js                 # Conversational Repository Assistant CLI (`--ask`, REPL, `--serve`)
-│   ├── repo-analyzer-rag.js                  # RAG Code Intelligence & Hybrid Retrieval CLI (`index`, `search`, `update`, `status`, `delete`)
-│   └── repo-analyzer-compare.js              # Repository Comparison Engine CLI (`COMPARISON_DASHBOARD.html`, `COMPARISON_REPORT.md`, JSON)
+├── .github/
+│   ├── actions/repo-analyzer/action.yml       # Composite action for analysis and report artifacts
+│   └── workflows/                             # CI, reusable analysis, and PR review workflows
+├── bin/                                       # CLI entry points for analysis, visualization, quality, RAG, chat, compare, PR review, history, and usage
 ├── docs/
-│   └── screenshots/                          # Generated SVG architecture previews & visual assets
+│   ├── examples/simple-app-export/            # Generated HTML, PDF, JSON, Markdown, diagrams, and history examples
+│   └── screenshots/                           # Architecture visualization examples
+├── skills/repo-analyzer/                      # Agent skill and reference guides
 ├── src/
-│   ├── index.js                              # Public pipeline orchestration API
-│   ├── compare/
-│   │   ├── resolver.js                       # Repo/work-dir resolution, Git shallow clone & revision+config cache
-│   │   ├── comparator.js                     # Architecture, stack, module, quality/risk, fairness & evidence comparator
-│   │   ├── reasoning.js                      # Observed-vs-theoretical comparative trade-off & optional LLM synthesizer
-│   │   ├── reporter.js                       # Markdown comparison report & side-by-side Mermaid exporter
-│   │   └── dashboard.js                      # Zero-CDN interactive HTML comparison dashboard & SVG/JSON/MD/PDF exports
-│   ├── rag/
-│   │   ├── index.js                          # High-level `createRagEngine` facade
-│   │   ├── embeddings.js                     # Provider-independent local/OpenAI/custom embeddings
-│   │   ├── ingestor.js                       # Language detection, secret exclusion & AST/structure ingestion
-│   │   ├── chunker.js                        # Code-aware function/class/method/module/doc/config chunker
-│   │   ├── store.js                          # Built-in SQLite (`node:sqlite`) vector store & embedding cache
-│   │   ├── search.js                         # Hybrid semantic + BM25 + structural search & RRF ranking
-│   │   ├── expander.js                       # Token-budgeted parent/caller/callee context expansion
-│   │   └── evaluator.js                      # Precision@K, Recall@K, MRR & Source Accuracy evaluator
-│   ├── assistant/
-│   │   ├── intent.js                         # Query intent classification & follow-up resolution
-│   │   ├── security.js                       # Prompt-injection defense, secret redaction & privacy policy
-│   │   ├── retriever.js                      # Indexed module, symbol, flow & dependency-impact retrieval
-│   │   ├── llmProvider.js                    # Local grounded synthesizer + optional OpenAI/Anthropic/custom adapter
-│   │   ├── answerValidator.js                # Source-reference validation & hallucination rejection
-│   │   ├── conversationManager.js            # Multi-repo isolated session & conversation memory manager
-│   │   └── server.js                         # Lightweight HTTP server for live Dashboard Chat (`/api/chat`)
-│   ├── orchestrator/
-│   │   └── runner.js                         # Analysis planner, parallel workers, retries, timeouts & observability
-│   ├── reliability/
-│   │   ├── confidenceScorer.js               # Multi-dimension confidence scoring, suppression & verification statuses
-│   │   ├── hallucinationDetector.js          # Nonexistent file, fake symbol, fabricated dep & tech hallucination checks
-│   │   ├── overview.js                       # Repository-level reliability overview & methodology limitations
-│   │   ├── feedbackStore.js                  # Persistent developer feedback manager with deterministic re-verification
-│   │   └── benchmark.js                      # Precision, ECE/Brier calibration & hallucination evaluation suite
-│   ├── incremental/
-│   │   ├── cacheStore.js                     # Persistent SQLite (`node:sqlite`) + JSON fallback snapshot, file, module & history store
-│   │   ├── changeDetector.js                 # Git diff (`-M`), `--porcelain`, SHA-256 content-hash, non-Git rename & manifest detector
-│   │   ├── impactAnalyzer.js                 # Dependency-aware reverse/forward blast radius & boundary-shift analyzer
-│   │   └── engine.js                         # `full`, `incremental`, `targeted` & `validation-only` strategy router + RAG sync
-│   ├── validation/
-│   │   ├── depthProfiles.js                  # Quick, Standard & Deep depth contracts and invariants
-│   │   ├── coverage.js                       # Systematic file/module coverage & exclusion ledger
-│   │   ├── agentValidator.js                 # Structured subagent output schema & duplicate validator
-│   │   ├── consistency.js                    # Cross-agent consistency & contradiction engine
-│   │   └── benchmark.js                      # Ground-truth evaluation & benchmark runner
-│   ├── dashboard/
-│   │   ├── viewModel.js                      # Dashboard data normalizer & recommendation bucketing
-│   │   ├── styles.js                         # Dark-theme design system, responsive & print CSS
-│   │   └── renderer.js                       # Self-contained HTML dashboard & SVG chart renderer
-│   ├── evidence/
-│   │   ├── collector.js                      # Source line-span, symbol, file-hash & repo link collector
-│   │   ├── classifier.js                     # Direct, Corroborated, Inferred & Insufficient classification
-│   │   ├── validator.js                      # File, line-range, snippet-match & staleness validator
-│   │   └── crossValidator.js                 # Cross-validation, contradiction checks & Markdown report
-│   ├── extractor/
-│   │   ├── scanner.js                        # Repository file scanner, repo metadata & cluster detection
-│   │   └── parsers.js                        # Multi-language import, route, DB & API extractors
-│   ├── graph/
-│   │   ├── builder.js                        # Canonical graph builder & enrichment merger
-│   │   ├── metrics.js                        # Tarjan SCC cycles, indirect deps, coupling & clustering
-│   │   └── dataflow.js                       # Evidence-backed request/data-flow path extractor
-│   ├── quality/
-│   │   ├── classifier.js                     # Unified finding schema & mandatory secret redaction
-│   │   ├── codeQuality.js                    # Complexity, duplication, nesting & error-handling checks
-│   │   ├── architectureRisks.js              # Cycles, coupling, SPOF, layer inversion & scalability checks
-│   │   ├── securityRisks.js                  # Redacted secret scan, injection, TLS/CORS & dependency checks
-│   │   ├── performanceRisks.js               # N+1 loops, sync blocking I/O & unbounded query checks
-│   │   ├── maintainability.js                # Test, docs, lockfile & technical debt indicators
-│   │   ├── externalTools.js                  # Optional offline local linter bridge (eslint/ruff)
-│   │   └── healthSummary.js                  # Documented deterministic scoring & Markdown/JSON formatter
-│   └── renderers/
-│       ├── mermaid.js                        # Mermaid architecture & dataflow exporters
-│       ├── svg.js                            # Deterministic layered SVG layout & renderer
-│       ├── png.js                            # Practical CLI PNG exporter with safe fallback
-│       └── html.js                           # Self-contained interactive HTML explorer
-├── skills/
-│   └── repo-analyzer/
-│       ├── SKILL.md                          # Main 8-stage skill workflow & rules
-│       └── references/
-│           ├── analysis-guide.md             # Analysis philosophy & critical framework
-│           └── module-analysis-guide.md      # Subagent prompt templates & enrichment guide
-├── test/
-│   ├── architecture.test.js                  # Fixture tests (simple, multi-module, cycles, large, incomplete)
-│   ├── assistant.test.js                     # Conversational Q&A, follow-ups, session isolation, prompt-injection & chat server tests
-│   ├── benchmark.test.js                     # Ground-truth benchmark across 8 repo archetypes & failure recovery
-│   ├── compare.test.js                       # Cross-repo comparison, fairness checks, revision cache, large repos & exports
-│   ├── dashboard.test.js                     # HTML dashboard, charts, exports, large-repo & resilience tests
-│   ├── evidence.test.js                      # Reference validation, staleness, contradictions & CLI tests
-│   ├── incremental.test.js                   # Incremental caching, Git/non-Git renames, impact invalidation, strategies & 65-module benchmark
-│   ├── quality.test.js                       # Quality/risk, secret-redaction & false-positive resistance tests
-│   ├── rag.test.js                           # Multi-language RAG ingestion, SQLite persistence, hybrid search, stale update & accuracy tests
-│   ├── reliability.test.js                   # Evidence-based confidence, hallucination detection, feedback re-verification & calibration benchmark
-│   ├── renderers.test.js                     # Mermaid, SVG, HTML, CLI, Python & manifest tests
-│   ├── validation.test.js                    # Coverage ledger, depth modes, agent schema, consistency & retries
-│   └── fixtures/                             # Ground-truth fixtures (simple, multi-module, monolith, microservices, polyglot, fullstack, circular, incomplete, risky, clean)
-├── package.json                              # Package metadata, bin & `node --test` scripts
-├── LICENSE                                   # MIT License
-└── README.md                                 # Project documentation
+│   ├── assistant/                             # Grounded Q&A, retrieval context, privacy, and server
+│   ├── compare/                               # Cross-repository comparisons and report rendering
+│   ├── dashboard/                             # Interactive analysis dashboard
+│   ├── evidence/                              # Evidence collection, validation, and cross-validation
+│   ├── exports/                               # Canonical export model, JSON schema, and HTML/PDF/JSON/Markdown renderers
+│   ├── extractor/ and graph/                  # Repository scanning, architecture graph, and data flows
+│   ├── history/                               # Analysis snapshots and architecture evolution
+│   ├── incremental/                           # Change detection, impact analysis, and persistent caches
+│   ├── observability/                         # Provider usage ledger, pricing, budgets, and offline dashboard
+│   ├── quality/ and reliability/              # Quality/risk rules, confidence, and hallucination checks
+│   ├── rag/                                   # Code-aware indexing, embedding, hybrid search, and evaluation
+│   ├── review/                                # PR diff mapping, review report, and guarded publisher
+│   └── validation/ and orchestrator/          # Coverage, worker validation, retry, and benchmark pipeline
+├── test/                                      # Automated suites and ground-truth repository fixtures
+├── package.json                               # Node engine, CLI commands, and `npm test`
+└── README.md                                  # Setup, usage, architecture, and contribution guide
 ```
-
----
-
 ## Automated Tests & Verification
 
 Repo Analyzer includes a zero-dependency automated test suite powered by Node.js's built-in test runner (`node --test`).
@@ -731,7 +726,7 @@ Repo Analyzer includes a zero-dependency automated test suite powered by Node.js
 npm test
 ```
 
-The test suite (`test/architecture.test.js`, `test/assistant.test.js`, `test/benchmark.test.js`, `test/compare.test.js`, `test/dashboard.test.js`, `test/evidence.test.js`, `test/incremental.test.js`, `test/quality.test.js`, `test/rag.test.js`, `test/reliability.test.js`, `test/renderers.test.js`, and `test/validation.test.js`) verifies:
+The test suite includes dedicated tests for architecture, quality, evidence, dashboards, assistant, RAG, comparison, incremental analysis, reliability, GitHub Actions, pull request review, exports, history, and usage. Run `npm test` from the repository root. It verifies:
 - **Evidence-Based Confidence & AI Reliability Engine:** Verifies multi-dimension `Q`/`C`/`K`/`R` confidence scoring, Severity orthogonality & `null` score suppression on Insufficient Evidence, deterministic hallucination detection (nonexistent files, fake functions/symbols, fabricated deps, inverted module edges, unsupported tech claims), contradictory evidence caps, Assistant/Dashboard/Comparison integration, untrusted feedback re-verification (`DeveloperFeedbackStore`), and empirical precision/ECE/Brier calibration across a 9-case benchmark.
 - **Incremental Analysis & Caching Engine:** Verifies 100% cache reuse on unchanged repeats with exact graph/quality parity, reverse-dependent impact propagation (`auth.service` → `auth.middleware`) avoiding unrelated modules, file additions/deletions/renames in both Git (`git diff -M`) and non-Git repos (content-hash matching), cache invalidation on `package.json`/config/`promptVersion`/`modelId`/`depthMode`/cache corruption, `targeted` & `validation-only` CLI/API strategies, selective RAG updates, and a measured 65-module benchmark (1 file modified: `1/65` files reanalyzed, `2/65` worker calls, `63` LLM calls avoided, `130` embedding ops avoided, `97.7%` cache hit ratio, `296ms` vs `1514ms` full).
 - **Repository Comparison Engine:** Verifies similar repositories and architectural style comparisons (`monolith` vs `microservices`), polyglot & incomplete-doc comparisons, unequal-coverage & missing-analysis fairness labeling (`Not Fairly Comparable`), SHA-1 revision+config cache reuse across repeated runs, 60+ module comparison scaling, neutral trade-off reasoning, and HTML/Markdown/JSON/PDF exports via CLI and API.
@@ -747,6 +742,10 @@ The test suite (`test/architecture.test.js`, `test/assistant.test.js`, `test/ben
 - **Evidence Validation & Cross-Validation:** Verifies `Direct`/`Corroborated`/`Inferred`/`Insufficient` classification, missing files, out-of-bounds line numbers, mismatched evidence content, contradictory findings, source modification staleness & refresh, and unsupported claim metrics.
 - **Code Quality, Security & False-Positive Resistance:** Detection of complexity, duplication, empty catch, SQL interpolation, redacted secrets (verifying plaintext is never emitted), N+1 loops, sync blocking I/O, and zero High/Critical false positives on `clean-app` and `Repo-Analyzer` itself.
 - **Exporters & CLIs:** Valid Mermaid, SVG, zero-CDN interactive HTML, `analyze` / `render` / `assess` / `verify` CLIs, PNG fallback behavior, Python module extraction, and plugin manifest integrity.
+- **GitHub Actions integration:** Verifies workflow and action input precedence, local execution without API credentials, report artifacts and summaries, advisory/blocking failure modes, branch and event coverage, and larger repositories.
+- **Pull request review:** Verifies added-line mapping, invalid or missing patches, fork write protection, live diff revalidation, and report policy rendering.
+- **Report exports:** Verifies schema and evidence validation, consistent HTML/Markdown/JSON/PDF output, special characters, missing fields, and large paginated reports.
+- **History and usage:** Verifies persistent snapshots, evolution comparisons and retention, usage schema/pricing, measured and estimated provider tokens, privacy-safe records, budget enforcement, and local embedding behavior.
 
 ### Quick Manifest Verification Commands
 
@@ -832,16 +831,19 @@ External contributions are warmly welcomed! Whether you are fixing a typo, refin
 - [x] Incremental Repository Analysis & Intelligent Caching Engine (Git + SHA-256 change/rename detection, dependency-aware impact propagation, `full`/`incremental`/`targeted`/`validation-only` strategies, persistent SQLite cache & `analysis-history.json`)
 - [x] Evidence-Based Confidence Scoring & AI Reliability Engine (multi-dimension `Q/C/K/R` evidence confidence, hallucination checks, severity orthogonality, developer feedback re-verification & ECE/Brier calibration benchmark)
 - [x] Automated `node:test` suite with ground-truth fixtures covering visualization, quality/risk, traceability, dashboard, validation, benchmarking, conversational Q&A, RAG retrieval, repository comparison, incremental caching, and AI reliability
-- [x] GitHub Actions CI workflow for automated PR testing, manual runs, and scheduled analysis
-- [x] Phase 4 change-aware pull request review with evidence validation, optional AI context, guarded inline comments, and strict/advisory/manual policies
+- [x] Phase 3 GitHub Actions reusable workflow, composite action, scheduled CI, artifact uploads, summaries, and advisory/blocking behavior
+- [x] Phase 3 change-aware pull request review with evidence validation, optional AI context, guarded inline comments, and strict/advisory/manual policies
+- [x] Phase 3 validated HTML/PDF/JSON/Markdown exports from one canonical analysis model, with schema and example reports
+- [x] Phase 3 repository snapshot history, evolution comparisons, filtering, retention, and export
+- [x] Phase 3 AI token usage ledger, configurable pricing, budget controls, and offline observability dashboard
 - [ ] Dedicated `CONTRIBUTING.md` and GitHub issue/PR templates
-- [ ] Visual screenshots and recorded demo GIFs in `docs/screenshots/`
+- [x] Architecture visualization examples in `docs/screenshots/`; [ ] recorded demo GIFs
 - [ ] Full English translation of `SKILL.md` and `references/` guides
-- [ ] Sample generated reports showcasing `Quick`, `Standard`, `Deep`, and Comparison modes
+- [x] Sample generated HTML, PDF, JSON, Markdown, diagram, and history artifacts in `docs/examples/simple-app-export/`
 
 ---
 
-## Automated Pull Request Review (Phase 4)
+## Automated Pull Request Review (Phase 3)
 
 The [`repo-analyzer-pr-review.yml`](.github/workflows/repo-analyzer-pr-review.yml) workflow runs on PR open, update, reopen, review request, and manual dispatch. It fetches PR metadata, changed files, patches, and commits through the GitHub REST API, then runs the existing incremental repository analysis against the checked out PR head. The report includes affected modules when available, evidence-backed findings associated with changed files, verification status, and testing recommendations.
 
